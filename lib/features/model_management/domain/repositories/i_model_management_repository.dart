@@ -15,7 +15,6 @@ abstract class IModelManagementRepository {
   Future<ModelActionResponseModel> updateModel({
     required String id,
     required String name,
-    required String oem,
     required String description,
     String? filePath,
     Uint8List? fileBytes,

@@ -48,4 +48,12 @@ class UserManagementConstants {
   static const String noAssignedRolesFound = 'No roles assigned to this user.';
   static const String visibleColumnsTitle = 'Visible Columns';
   static const String btnRetry = 'Retry';
+  static const String userDetailsTitle = 'User Details';
+  static const String addUserSubtitle = 'Enter user details to grant system access';
+  static const String labelUserRoleInput = 'User Role';
+  static const String btnCreateUser = 'Create User';
+  static const String btnSaveRoles = 'Save Roles';
+  static const String assignedBadge = 'Assigned';
+  static const String activeBadge = 'Active';
+  static const String disabledBadge = 'Disabled';
 }

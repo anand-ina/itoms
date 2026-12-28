@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
-  static const Color primaryBlue = Color(0xFF2C40BA);
+  static const Color primaryBlue = Color(0xFF0066DF);
+  static const Color accentOrange = Color(0xFFF97316);
   static const Color activeHighlightBlue = Color(0xFFEBF3FF);
   static const Color backgroundColor = Color(0xFFF8FAFC);
+  static const Color surfaceTint = Color(0xFFEEF3F4);
   static const Color cardBackgroundColor = Colors.white;
   static const Color textPrimary = Color(0xFF1E293B);
   static const Color textSecondary = Color(0xFF64748B);

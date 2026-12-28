@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../constants/app_constants.dart';
+import '../../app/theme/app_theme.dart';
+import 'app_logo.dart';
 
 class CustomLoader extends StatelessWidget {
   final String? message;
@@ -40,11 +41,13 @@ class CustomLoader extends StatelessWidget {
 class CustomDualRingLoader extends StatefulWidget {
   final double size;
   final Widget? centerChild;
+  final bool onDarkBackground;
 
   const CustomDualRingLoader({
     super.key,
     this.size = 90,
     this.centerChild,
+    this.onDarkBackground = false,
   });
 
   @override
@@ -72,48 +75,40 @@ class _CustomDualRingLoaderState extends State<CustomDualRingLoader>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return CustomPaint(
-          size: Size(widget.size, widget.size),
-          painter: _DualRingPainter(
-            progress: _controller.value,
-          ),
-          child: SizedBox(
-            width: widget.size,
-            height: widget.size,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(14.0),
-                child: widget.centerChild ?? _defaultCenterWidget(),
+    final innerPadding = widget.size * 0.16;
+    return DecoratedBox(
+      decoration: widget.onDarkBackground
+          ? BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.94),
+              shape: BoxShape.circle,
+            )
+          : const BoxDecoration(),
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          return CustomPaint(
+            size: Size(widget.size, widget.size),
+            painter: _DualRingPainter(
+              progress: _controller.value,
+            ),
+            child: SizedBox(
+              width: widget.size,
+              height: widget.size,
+              child: Center(
+                child: Padding(
+                  padding: EdgeInsets.all(innerPadding),
+                  child: widget.centerChild ?? _defaultCenterWidget(),
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
   Widget _defaultCenterWidget() {
-    return Image.network(
-      AppConstants.logoUrl,
-      height: 55,
-      width: 55,
-      fit: BoxFit.contain,
-      errorBuilder: (context, error, stackTrace) => Container(
-        padding: const EdgeInsets.all(1),
-        decoration: const BoxDecoration(
-          color: Color(0xFFFEF2F2),
-          shape: BoxShape.circle,
-        ),
-        child: const Icon(
-          Icons.point_of_sale_rounded,
-          color: Color(0xFFEF4444),
-          size: 22,
-        ),
-      ),
-    );
+    return AppLogo(size: widget.size * 0.52, showShadow: false);
   }
 }
 
@@ -125,19 +120,25 @@ class _DualRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
+    final outerStroke = (size.width * 0.042).clamp(1.5, 3.8);
+    final outerTrackStroke = (size.width * 0.024).clamp(1.0, 2.2);
+    final innerStroke = (size.width * 0.04).clamp(1.4, 3.5);
+    final innerTrackStroke = (size.width * 0.018).clamp(0.9, 1.6);
+    final outerInset = (size.width * 0.035).clamp(1.5, 3.2);
+    final innerInset = (size.width * 0.12).clamp(4.0, 10.5);
 
-    // Outer Ring: Clockwise rotation, Grey color (#94A3B8)
-    final outerRadius = size.width / 2 - 3;
+    // Outer Ring: Clockwise rotation, Logo Blue
+    final outerRadius = math.max(1.0, size.width / 2 - outerInset);
     final outerPaint = Paint()
-      ..color = const Color(0xFF94A3B8)
+      ..color = AppTheme.primaryBlue
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5
+      ..strokeWidth = outerStroke
       ..strokeCap = StrokeCap.round;
 
     final outerTrackPaint = Paint()
-      ..color = const Color(0xFFE2E8F0)
+      ..color = AppTheme.primaryBlue.withValues(alpha: 0.14)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0;
+      ..strokeWidth = outerTrackStroke;
 
     canvas.drawCircle(center, outerRadius, outerTrackPaint);
 
@@ -150,18 +151,18 @@ class _DualRingPainter extends CustomPainter {
       outerPaint,
     );
 
-    // Inner Ring: Counter-clockwise rotation, Light Red / Reader Red color (#EF4444)
-    final innerRadius = size.width / 2 - 10;
+    // Inner Ring: Counter-clockwise rotation, Logo Orange
+    final innerRadius = math.max(1.0, size.width / 2 - innerInset);
     final innerPaint = Paint()
-      ..color = const Color(0xFFEF4444)
+      ..color = AppTheme.accentOrange
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5
+      ..strokeWidth = innerStroke
       ..strokeCap = StrokeCap.round;
 
     final innerTrackPaint = Paint()
-      ..color = const Color(0xFFFEE2E2)
+      ..color = AppTheme.accentOrange.withValues(alpha: 0.16)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
+      ..strokeWidth = innerTrackStroke;
 
     canvas.drawCircle(center, innerRadius, innerTrackPaint);
 

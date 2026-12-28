@@ -12,8 +12,8 @@ abstract class IDeviceManagementRepository {
   Future<List<ModelItemModel>> fetchAllModels();
   Future<List<AcquirerItemModel>> fetchAllAcquirers();
   Future<List<StoreItemModel>> fetchMerchantAssociatedStores(String merchantId);
-  Future<bool> addDevice(Map<String, dynamic> deviceInfo);
-  Future<bool> updateDevice(String id, Map<String, dynamic> deviceInfo);
+  Future<({bool success, String message})> addDevice(Map<String, dynamic> deviceInfo);
+  Future<({bool success, String message})> updateDevice(String id, Map<String, dynamic> deviceInfo);
   Future<bool> deleteDevice(String id);
   Future<DeleteDevicesResponseModel> deleteDevicesToReduceMaxCount(List<String> serialNumbers);
   Future<BulkBlockOrUnblockResponseModel> bulkBlockOrUnblockDevices(List<String> serialNumbers, bool isBlock);

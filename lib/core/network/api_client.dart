@@ -1,8 +1,11 @@
 import 'dart:developer' as developer;
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../constants/api_constants.dart';
 import '../constants/app_constants.dart';
+import '../constants/app_strings.dart';
 import '../errors/app_exception.dart';
+import 'session_manager.dart';
 
 class ApiClient {
   late final Dio _dio;
@@ -23,26 +26,74 @@ class ApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          // Dynamically attach Bearer token if present
-          final prefs = await SharedPreferences.getInstance();
-          final token = prefs.getString(AppConstants.keyAccessToken);
-          if (token != null && token.isNotEmpty) {
-            options.headers['Authorization'] = 'Bearer $token';
+          final url = options.uri.toString();
+          final isAuthEndpoint =
+              url == ApiConstants.loginUrl || url == ApiConstants.logoutUrl;
+
+          if (!isAuthEndpoint) {
+            final prefs = await SharedPreferences.getInstance();
+            final token = prefs.getString(AppConstants.keyAccessToken);
+            if (token != null && token.isNotEmpty) {
+              if (SessionManager.isTokenExpired(token)) {
+                await SessionManager.handleUnauthorized();
+                return handler.reject(
+                  DioException(
+                    requestOptions: options,
+                    type: DioExceptionType.badResponse,
+                    response: Response(
+                      requestOptions: options,
+                      statusCode: 401,
+                      data: {
+                        'apiOutContext': {
+                          'code': '401',
+                          'message': AppStrings.sessionExpiredMessage,
+                        },
+                      },
+                    ),
+                  ),
+                );
+              }
+              options.headers['Authorization'] = 'Bearer $token';
+            }
+          }
+
+          if (options.data is FormData) {
+            options.headers.remove('Content-Type');
           }
 
           _printRequestLog(options);
           return handler.next(options);
         },
-        onResponse: (response, handler) {
+        onResponse: (response, handler) async {
           _printResponseLog(response);
+          if (_isUnauthorizedPayload(response.data) &&
+              response.requestOptions.uri.toString() != ApiConstants.loginUrl) {
+            await SessionManager.handleUnauthorized();
+          }
           return handler.next(response);
         },
-        onError: (DioException error, handler) {
+        onError: (DioException error, handler) async {
           _printErrorLog(error);
+          final isLogin =
+              error.requestOptions.uri.toString() == ApiConstants.loginUrl;
+          if (!isLogin &&
+              (error.response?.statusCode == 401 ||
+                  _isUnauthorizedPayload(error.response?.data))) {
+            await SessionManager.handleUnauthorized();
+          }
           return handler.next(error);
         },
       ),
     );
+  }
+
+  static bool _isUnauthorizedPayload(dynamic data) {
+    if (data is! Map) return false;
+    final out = data['apiOutContext'];
+    if (out is! Map) return false;
+    final code = out['code']?.toString();
+    final msg = out['message']?.toString().toLowerCase() ?? '';
+    return code == '401' || msg.contains('jwt expired');
   }
 
   static void _printRequestLog(RequestOptions options) {
@@ -117,7 +168,20 @@ class ApiClient {
     if (error.response?.data != null && error.response?.data is Map) {
       final data = error.response?.data as Map;
       if (data.containsKey('apiOutContext') && data['apiOutContext'] is Map) {
-        message = data['apiOutContext']['message'] ?? message;
+        final out = data['apiOutContext'] as Map;
+        message = out['message']?.toString() ?? message;
+        final errors = out['errors'];
+        if (errors is List && errors.isNotEmpty) {
+          final details = errors
+              .whereType<Map>()
+              .map((e) => e['message']?.toString())
+              .whereType<String>()
+              .where((m) => m.isNotEmpty)
+              .join('\n');
+          if (details.isNotEmpty) {
+            message = details;
+          }
+        }
       } else if (data.containsKey('message')) {
         message = data['message'].toString();
       }

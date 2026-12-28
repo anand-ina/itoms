@@ -68,4 +68,15 @@ class DeviceDetailConstants {
   static const String labelSignal = 'Signal';
   static const String labelNetworkTraffic = 'Network Traffic';
   static const String labelUpdated = 'Updated';
+
+  // Transactions Tab Labels
+  static const String noTransactionsData = 'No transactions found for this period.';
+  static const String labelRrn = 'RRN';
+  static const String labelAuthCode = 'Auth Code';
+  static const String labelStan = 'STAN';
+  static const String labelInvoice = 'Invoice';
+  static const String labelBatch = 'Batch';
+  static const String labelCard = 'Card';
+  static const String labelRespCode = 'Resp';
+  static const String labelLoadMore = 'Load More';
 }

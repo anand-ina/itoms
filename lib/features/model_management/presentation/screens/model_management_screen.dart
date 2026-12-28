@@ -1,9 +1,16 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
+
 import '../../../../app/routes/app_routes.dart';
+import '../../../../app/theme/app_theme.dart';
+import '../../../../core/constants/app_strings.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/widgets/custom_loader.dart';
 import '../../../../shared_widgets/main_layout.dart';
+import '../../../../shared_widgets/model_logo_thumbnail.dart';
 import '../../../device_management/data/models/model_item_model.dart';
 import '../../constants/model_constants.dart';
 import '../../data/repositories/model_management_repository.dart';
@@ -18,7 +25,8 @@ class ModelManagementScreen extends StatelessWidget {
     final repository = ModelManagementRepository(apiClient: ApiClient());
 
     return BlocProvider<ModelManagementCubit>(
-      create: (_) => ModelManagementCubit(repository: repository)..fetchModels(),
+      create: (_) =>
+          ModelManagementCubit(repository: repository)..fetchModels(),
       child: const _ModelManagementView(),
     );
   }
@@ -51,7 +59,8 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
 
   void _onScroll() {
     if (_scrollController.hasClients &&
-        _scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 250) {
+        _scrollController.position.pixels >=
+            _scrollController.position.maxScrollExtent - 250) {
       context.read<ModelManagementCubit>().loadMoreModels();
     }
   }
@@ -60,25 +69,36 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
     BuildContext parentContext, {
     ModelItemModel? model,
   }) {
-    showDialog(
+    showModalBottomSheet<void>(
       context: parentContext,
-      builder: (dialogContext) {
-        return _AddEditModelDialogContent(
-          parentContext: parentContext,
-          model: model,
-        );
-      },
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 340),
+        reverseDuration: Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      ),
+      builder: (_) => _AddEditModelDialogContent(
+        parentContext: parentContext,
+        model: model,
+      ),
     );
   }
 
-  void _showDeleteConfirmationDialog(BuildContext parentContext, ModelItemModel model) {
+  void _showDeleteConfirmationDialog(
+    BuildContext parentContext,
+    ModelItemModel model,
+  ) {
     showDialog(
       context: parentContext,
       builder: (dialogContext) {
         return Dialog(
           backgroundColor: Colors.white,
           surfaceTintColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           child: Container(
             padding: const EdgeInsets.all(24),
             child: Column(
@@ -87,7 +107,11 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
               children: [
                 Row(
                   children: const [
-                    Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 24),
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: Color(0xFFEF4444),
+                      size: 24,
+                    ),
                     SizedBox(width: 8),
                     Text(
                       ModelConstants.deleteDialogTitle,
@@ -113,7 +137,10 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xFF1E293B),
                         side: const BorderSide(color: Color(0xFFCBD5E1)),
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 10,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -123,20 +150,28 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                     const SizedBox(width: 12),
                     ElevatedButton(
                       onPressed: () async {
-                        final response =
-                            await parentContext.read<ModelManagementCubit>().deleteModelRecord(model.id);
+                        final messenger = ScaffoldMessenger.of(parentContext);
+                        final response = await parentContext
+                            .read<ModelManagementCubit>()
+                            .deleteModelRecord(model.id);
                         if (dialogContext.mounted) {
                           Navigator.of(dialogContext).pop();
-                          ScaffoldMessenger.of(parentContext).showSnackBar(
+                          messenger.showSnackBar(
                             SnackBar(
                               content: Text(
                                 response.isSuccess
-                                    ? (response.message.isNotEmpty ? response.message : 'Model deleted successfully')
+                                    ? (response.message.isNotEmpty
+                                          ? response.message
+                                          : 'Model deleted successfully')
                                     : response.message,
                               ),
-                              backgroundColor: response.isSuccess ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                              backgroundColor: response.isSuccess
+                                  ? const Color(0xFF10B981)
+                                  : const Color(0xFFEF4444),
                               behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
                             ),
                           );
                         }
@@ -145,7 +180,10 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                         backgroundColor: const Color(0xFFEF4444),
                         foregroundColor: Colors.white,
                         elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 10,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -162,7 +200,10 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
     );
   }
 
-  void _showVisibleColumnsDialog(BuildContext parentContext, ModelManagementLoaded state) {
+  void _showVisibleColumnsDialog(
+    BuildContext parentContext,
+    ModelManagementLoaded state,
+  ) {
     final cubit = parentContext.read<ModelManagementCubit>();
 
     showModalBottomSheet(
@@ -182,10 +223,15 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                   : state;
 
               final visibleCols = currentState.visibleColumns;
-              final allSelected = visibleCols.length == ModelManagementLoaded.defaultColumns.length;
+              final allSelected =
+                  visibleCols.length ==
+                  ModelManagementLoaded.defaultColumns.length;
 
               return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 20,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -202,7 +248,10 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.close, color: Color(0xFF64748B)),
+                          icon: const Icon(
+                            Icons.close,
+                            color: Color(0xFF64748B),
+                          ),
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ],
@@ -211,7 +260,10 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                     CheckboxListTile(
                       title: const Text(
                         ModelConstants.selectAllOption,
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       value: allSelected,
                       activeColor: const Color(0xFF2563EB),
@@ -249,7 +301,9 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
         return Dialog(
           backgroundColor: const Color(0xFFF8FAFC),
           surfaceTintColor: const Color(0xFFF8FAFC),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           child: Container(
             padding: const EdgeInsets.all(24),
             child: Column(
@@ -264,7 +318,8 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF2563EB).withValues(alpha: 0.1),
+                            color: const Color(0xFF2563EB)
+                                .withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Icon(
@@ -294,15 +349,25 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                 const SizedBox(height: 12),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 36,
+                    horizontal: 16,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFCBD5E1), style: BorderStyle.solid),
+                    border: Border.all(
+                      color: const Color(0xFFCBD5E1),
+                      style: BorderStyle.solid,
+                    ),
                   ),
                   child: Column(
                     children: const [
-                      Icon(Icons.cloud_upload_outlined, size: 40, color: Color(0xFF2563EB)),
+                      Icon(
+                        Icons.cloud_upload_outlined,
+                        size: 40,
+                        color: Color(0xFF2563EB),
+                      ),
                       SizedBox(height: 10),
                       Text(
                         'Upload File',
@@ -315,7 +380,10 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                       SizedBox(height: 4),
                       Text(
                         'Click to choose file (only .xlsx file)',
-                        style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFF64748B),
+                        ),
                       ),
                     ],
                   ),
@@ -328,12 +396,18 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFF475569),
                       side: const BorderSide(color: Color(0xFFCBD5E1)),
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 12,
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
+                    child: const Text(
+                      'Cancel',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ),
               ],
@@ -364,7 +438,11 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                 ),
               ),
               SizedBox(width: 6),
-              Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFF94A3B8)),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 16,
+                color: Color(0xFF94A3B8),
+              ),
               SizedBox(width: 6),
               Text(
                 ModelConstants.breadcrumbChild,
@@ -376,57 +454,47 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 6),
 
-          // Action Title Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: const [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    ModelConstants.pageTitle,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.3,
-                      color: Color(0xFF0F172A),
-                    ),
-                  ),
-                  Text(
-                    'Configure POS terminal hardware models and OEM specifications',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF64748B),
-                    ),
-                  ),
-                ],
+          // Action Title
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                ModelConstants.pageTitle,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              SizedBox(height: 2),
+              Text(
+                ModelConstants.pageSubtitle,
+                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 10),
 
           // Search Bar
           Container(
-            height: 50,
+            height: 42,
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: const Color(0xFFE2E8F0)),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: const EdgeInsets.only(left: 12, right: 4),
             child: Row(
               children: [
-                const Icon(Icons.search_rounded, size: 20, color: Color(0xFF64748B)),
-                const SizedBox(width: 10),
+                const Icon(
+                  Icons.search_rounded,
+                  size: 18,
+                  color: Color(0xFF64748B),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
                     controller: _searchController,
@@ -435,20 +503,35 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                     },
                     decoration: const InputDecoration(
                       hintText: ModelConstants.searchHint,
-                      hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                      hintStyle: TextStyle(
+                        color: Color(0xFF94A3B8),
+                        fontSize: 13,
+                      ),
+                      filled: false,
+                      fillColor: Colors.transparent,
+                      hoverColor: Colors.transparent,
+                      focusColor: Colors.transparent,
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
                       isDense: true,
                       contentPadding: EdgeInsets.zero,
                     ),
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF1E293B),
+                    ),
                   ),
                 ),
                 BlocBuilder<ModelManagementCubit, ModelManagementState>(
                   builder: (context, state) {
                     return IconButton(
-                      icon: const Icon(Icons.tune_rounded, size: 20, color: Color(0xFF2563EB)),
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(
+                        Icons.tune_rounded,
+                        size: 18,
+                        color: AppTheme.primaryBlue,
+                      ),
                       onPressed: () {
                         if (state is ModelManagementLoaded) {
                           _showVisibleColumnsDialog(context, state);
@@ -460,9 +543,9 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
 
-          // Top Action Buttons Grid (Upload Models & Add Model)
+          // Compact Action Buttons (Upload Models & Add Model)
           BlocBuilder<ModelManagementCubit, ModelManagementState>(
             builder: (context, state) {
               final isLoaded = state is ModelManagementLoaded;
@@ -470,101 +553,58 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
               return Row(
                 children: [
                   Expanded(
-                    child: Container(
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFF2563EB)),
-                      ),
-                      child: InkWell(
-                        onTap: () => _showUploadModelsDialog(context),
-                        borderRadius: BorderRadius.circular(14),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: const [
-                            Icon(Icons.cloud_upload_outlined, size: 20, color: Color(0xFF2563EB)),
-                            SizedBox(width: 8),
-                            Text(
-                              ModelConstants.uploadBtn,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF2563EB),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    child: _CompactActionButton(
+                      icon: Icons.cloud_upload_outlined,
+                      label: ModelConstants.uploadBtn,
+                      outlined: true,
+                      onTap: () => _showUploadModelsDialog(context),
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Container(
-                      height: 52,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(14),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF2563EB).withValues(alpha: 0.3),
-                            blurRadius: 8,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
-                      ),
-                      child: InkWell(
-                        onTap: isLoaded ? () => _showAddEditModelDialog(context) : null,
-                        borderRadius: BorderRadius.circular(14),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: const [
-                            Icon(Icons.add_circle_outline_rounded, size: 20, color: Colors.white),
-                            SizedBox(width: 8),
-                            Text(
-                              ModelConstants.addBtn,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    child: _CompactActionButton(
+                      icon: Icons.add_circle_outline_rounded,
+                      label: ModelConstants.addBtn,
+                      outlined: false,
+                      onTap: isLoaded
+                          ? () => _showAddEditModelDialog(context)
+                          : null,
                     ),
                   ),
                 ],
               );
             },
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 10),
 
           // Model Cards List
           BlocBuilder<ModelManagementCubit, ModelManagementState>(
             builder: (context, state) {
-              if (state is ModelManagementLoading || state is ModelManagementInitial) {
+              if (state is ModelManagementLoading ||
+                  state is ModelManagementInitial) {
                 return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 80),
-                  child: CustomLoader(message: 'Loading models...'),
+                  padding: EdgeInsets.symmetric(vertical: 60),
+                  child: CustomLoader(message: ModelConstants.loadingModels),
                 );
               } else if (state is ModelManagementError) {
                 return Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(32),
+                    padding: const EdgeInsets.all(24),
                     child: Column(
                       children: [
-                        const Icon(Icons.error_outline_rounded, size: 48, color: Color(0xFFEF4444)),
-                        const SizedBox(height: 16),
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          size: 42,
+                          color: Color(0xFFEF4444),
+                        ),
+                        const SizedBox(height: 12),
                         Text(state.message),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         ElevatedButton(
-                          onPressed: () => context.read<ModelManagementCubit>().fetchModels(),
-                          child: const Text('Retry'),
+                          onPressed: () => context
+                              .read<ModelManagementCubit>()
+                              .fetchModels(),
+                          child: const Text(AppStrings.retry),
                         ),
                       ],
                     ),
@@ -573,16 +613,16 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
               } else if (state is ModelManagementLoaded) {
                 if (state.displayedModels.isEmpty) {
                   return Container(
-                    padding: const EdgeInsets.all(48),
+                    padding: const EdgeInsets.all(32),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
                     child: const Text(
-                      'No model records found.',
-                      style: TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+                      ModelConstants.noRecordsFound,
+                      style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                     ),
                   );
                 }
@@ -590,18 +630,15 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                 return ListView.separated(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  itemCount: state.displayedModels.length + (state.isLoadingMore ? 1 : 0),
-                  separatorBuilder: (context, index) => const SizedBox(height: 4),
+                  itemCount:
+                      state.displayedModels.length +
+                      (state.isLoadingMore ? 1 : 0),
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     if (index == state.displayedModels.length) {
                       return const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
-                          ),
-                        ),
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Center(child: CustomDualRingLoader(size: 36)),
                       );
                     }
 
@@ -611,8 +648,10 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
                       model: modelItem,
                       state: state,
                       index: index,
-                      onEdit: () => _showAddEditModelDialog(context, model: modelItem),
-                      onDelete: () => _showDeleteConfirmationDialog(context, modelItem),
+                      onEdit: () =>
+                          _showAddEditModelDialog(context, model: modelItem),
+                      onDelete: () =>
+                          _showDeleteConfirmationDialog(context, modelItem),
                     );
                   },
                 );
@@ -620,7 +659,7 @@ class _ModelManagementViewState extends State<_ModelManagementView> {
               return const SizedBox.shrink();
             },
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 16),
         ],
       ),
     );
@@ -632,23 +671,27 @@ class _AddEditModelDialogContent extends StatefulWidget {
   final BuildContext parentContext;
   final ModelItemModel? model;
 
-  const _AddEditModelDialogContent({
-    required this.parentContext,
-    this.model,
-  });
+  const _AddEditModelDialogContent({required this.parentContext, this.model});
 
   @override
-  State<_AddEditModelDialogContent> createState() => _AddEditModelDialogContentState();
+  State<_AddEditModelDialogContent> createState() =>
+      _AddEditModelDialogContentState();
 }
 
-class _AddEditModelDialogContentState extends State<_AddEditModelDialogContent> {
+class _AddEditModelDialogContentState
+    extends State<_AddEditModelDialogContent> {
   final _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _nameCtrl;
   late final TextEditingController _oemCtrl;
   late final TextEditingController _descCtrl;
 
+  final ImagePicker _imagePicker = ImagePicker();
   String? _selectedFileName;
+  String? _selectedFilePath;
+  Uint8List? _selectedFileBytes;
+  String? _imageError;
+  String? _submitError;
   bool _isSubmitting = false;
 
   @override
@@ -668,27 +711,108 @@ class _AddEditModelDialogContentState extends State<_AddEditModelDialogContent> 
     super.dispose();
   }
 
+  Future<void> _pickImage() async {
+    try {
+      String? fileName;
+      String? filePath;
+      Uint8List? bytes;
+
+      try {
+        final pickedFile = await FilePicker.pickFile(
+          type: FileType.custom,
+          allowedExtensions: const ['png', 'jpg', 'jpeg'],
+        );
+        if (pickedFile == null) return;
+        fileName = pickedFile.name;
+        filePath = pickedFile.path;
+        bytes = await pickedFile.readAsBytes();
+      } on MissingPluginException {
+        rethrow;
+      } catch (filePickerError) {
+        debugPrint('FilePicker fallback to ImagePicker: $filePickerError');
+        final picked = await _imagePicker.pickImage(
+          source: ImageSource.gallery,
+        );
+        if (picked == null) return;
+        fileName = picked.name;
+        filePath = picked.path;
+        bytes = await picked.readAsBytes();
+      }
+
+      final lower = fileName.toLowerCase();
+      final isSupported = lower.endsWith('.png') ||
+          lower.endsWith('.jpg') ||
+          lower.endsWith('.jpeg');
+      if (!isSupported) {
+        if (!mounted) return;
+        setState(() => _imageError = ModelConstants.invalidImageTypeError);
+        return;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _selectedFileName = fileName;
+        _selectedFilePath = filePath;
+        _selectedFileBytes = bytes;
+        _imageError = null;
+      });
+    } on MissingPluginException catch (e) {
+      debugPrint('Image picker plugin not registered: $e');
+      if (!mounted) return;
+      setState(
+        () => _imageError = ModelConstants.imagePickerRebuildError,
+      );
+    } catch (e) {
+      debugPrint('Image pick error: $e');
+      if (!mounted) return;
+      setState(() => _imageError = ModelConstants.imagePickFailedError);
+    }
+  }
+
+  void _clearImage() {
+    setState(() {
+      _selectedFileName = null;
+      _selectedFilePath = null;
+      _selectedFileBytes = null;
+      _imageError = null;
+    });
+  }
+
   void _dismissKeyboardAndPop() {
-    FocusScope.of(context).unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).pop();
   }
 
-  InputDecoration _dialogInputDecoration(String label, {IconData? prefixIcon, String? hintText}) {
+  InputDecoration _dialogInputDecoration(
+    String label, {
+    IconData? prefixIcon,
+    String? hintText,
+    bool disabled = false,
+  }) {
     return InputDecoration(
       labelText: label,
       hintText: hintText,
-      prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 18, color: const Color(0xFF64748B)) : null,
-      labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12, fontWeight: FontWeight.w500),
+      prefixIcon: prefixIcon != null
+          ? Icon(prefixIcon, size: 18, color: const Color(0xFF64748B))
+          : null,
+      labelStyle: const TextStyle(
+        color: Color(0xFF64748B),
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+      ),
       hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
       filled: true,
-      fillColor: Colors.white,
+      fillColor: disabled ? const Color(0xFFF1F5F9) : Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: Color(0xFFE2E8F0), width: 1),
       ),
       enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0), width: 1),
+      ),
+      disabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: Color(0xFFE2E8F0), width: 1),
       ),
@@ -710,181 +834,72 @@ class _AddEditModelDialogContentState extends State<_AddEditModelDialogContent> 
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.model != null;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return PopScope(
       onPopInvokedWithResult: (didPop, result) {
-        FocusScope.of(context).unfocus();
         FocusManager.instance.primaryFocus?.unfocus();
       },
-      child: Dialog(
-        backgroundColor: const Color(0xFFF8FAFC),
-        surfaceTintColor: const Color(0xFFF8FAFC),
-        elevation: 12,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 540),
-          padding: const EdgeInsets.all(24),
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Form(
-              key: _formKey,
-              autovalidateMode: AutovalidateMode.disabled,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Header with Icon Badge
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.96, end: 1.0),
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            builder: (context, scale, child) {
+              return Transform.scale(
+                scale: scale,
+                alignment: Alignment.bottomCenter,
+                child: child,
+              );
+            },
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 560),
+              decoration: const BoxDecoration(
+                color: Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Form(
+                  key: _formKey,
+                  autovalidateMode: AutovalidateMode.disabled,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Drag Handle
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFCBD5E1),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+
+                      // Header with Icon Badge & Properly Aligned Title/Subtitle
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF2563EB).withValues(alpha: 0.1),
+                              color: AppTheme.primaryBlue.withValues(
+                                alpha: 0.1,
+                              ),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: const Icon(
                               Icons.category_rounded,
-                              color: Color(0xFF2563EB),
-                              size: 22,
+                              color: AppTheme.primaryBlue,
+                              size: 20,
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isEdit ? ModelConstants.editModalTitle : ModelConstants.addModalTitle,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.3,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              const Text(
-                                'Specify POS model hardware details and manufacturer',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      IconButton(
-                        onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
-                        icon: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.close, size: 18, color: Color(0xFF64748B)),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  const Divider(color: Color(0xFFE2E8F0), height: 1),
-                  const SizedBox(height: 20),
-
-                  // Row 1: Model Name & OEM
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _nameCtrl,
-                          textCapitalization: TextCapitalization.words,
-                          autovalidateMode: AutovalidateMode.onUserInteraction,
-                          decoration: _dialogInputDecoration(
-                            ModelConstants.modelNameLabel,
-                            prefixIcon: Icons.category_outlined,
-                            hintText: 'e.g. A920 Pro',
-                          ),
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) {
-                              return 'Model name is required';
-                            }
-                            if (val.trim().length < 2) {
-                              return 'Must be at least 2 characters';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _oemCtrl,
-                          textCapitalization: TextCapitalization.words,
-                          autovalidateMode: AutovalidateMode.onUserInteraction,
-                          decoration: _dialogInputDecoration(
-                            ModelConstants.modelOemLabel,
-                            prefixIcon: Icons.precision_manufacturing_outlined,
-                            hintText: 'e.g. PAX Technology',
-                          ),
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) {
-                              return 'Model OEM is required';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Row 2: Model Description
-                  TextFormField(
-                    controller: _descCtrl,
-                    maxLines: 2,
-                    autovalidateMode: AutovalidateMode.onUserInteraction,
-                    decoration: _dialogInputDecoration(
-                      ModelConstants.modelDescLabel,
-                      prefixIcon: Icons.description_outlined,
-                      hintText: 'Enter hardware specifications and features',
-                    ),
-                    validator: (val) {
-                      if (val == null || val.trim().isEmpty) {
-                        return 'Model description is required';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Row 3: Image Picker Container
-                  InkWell(
-                    onTap: () {
-                      setState(() {
-                        _selectedFileName = 'model_logo.png';
-                      });
-                    },
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFFCBD5E1)),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEFF6FF),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(Icons.cloud_upload_rounded, color: Color(0xFF2563EB), size: 20),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -892,142 +907,360 @@ class _AddEditModelDialogContentState extends State<_AddEditModelDialogContent> 
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  _selectedFileName ?? ModelConstants.chooseImageBtn,
-                                  style: TextStyle(
-                                    fontSize: 13,
+                                  isEdit
+                                      ? ModelConstants.editModalTitle
+                                      : ModelConstants.addModalTitle,
+                                  style: const TextStyle(
+                                    fontSize: 17,
                                     fontWeight: FontWeight.w700,
-                                    color: _selectedFileName != null ? const Color(0xFF2563EB) : const Color(0xFF1E293B),
+                                    letterSpacing: -0.3,
+                                    color: Color(0xFF0F172A),
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 const Text(
-                                  ModelConstants.imagePickerSubtext,
-                                  style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                  ModelConstants.modalSubtitle,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF64748B),
+                                    height: 1.3,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: _isSubmitting
+                                ? null
+                                : _dismissKeyboardAndPop,
+                            icon: Container(
+                              padding: const EdgeInsets.all(5),
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.close,
+                                size: 18,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Action Buttons (Cancel & Submit)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      OutlinedButton(
-                        onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF475569),
-                          side: const BorderSide(color: Color(0xFFCBD5E1)),
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                      const SizedBox(height: 14),
+                      const Divider(color: Color(0xFFE2E8F0), height: 1),
+                      const SizedBox(height: 16),
+                      if (_submitError != null) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFFECACA)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.error_outline_rounded,
+                                color: Color(0xFFEF4444),
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _submitError!,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFFB91C1C),
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        child: const Text(
-                          ModelConstants.cancelBtn,
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                        ),
+                        const SizedBox(height: 12),
+                      ],
+
+                      // Row 1: Model Name & OEM
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _nameCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              autovalidateMode:
+                                  AutovalidateMode.onUserInteraction,
+                              decoration: _dialogInputDecoration(
+                                ModelConstants.modelNameLabel,
+                                prefixIcon: Icons.category_outlined,
+                                hintText: 'e.g. A920 Pro',
+                              ),
+                              validator: (val) {
+                                if (val == null || val.trim().isEmpty) {
+                                  return 'Model name is required';
+                                }
+                                if (val.trim().length < 2) {
+                                  return 'Must be at least 2 characters';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _oemCtrl,
+                              enabled: !isEdit,
+                              textCapitalization: TextCapitalization.words,
+                              autovalidateMode:
+                                  AutovalidateMode.onUserInteraction,
+                              decoration: _dialogInputDecoration(
+                                ModelConstants.modelOemLabel,
+                                prefixIcon:
+                                    Icons.precision_manufacturing_outlined,
+                                hintText: 'e.g. PAX Technology',
+                                disabled: isEdit,
+                              ),
+                              style: TextStyle(
+                                color: isEdit
+                                    ? const Color(0xFF64748B)
+                                    : const Color(0xFF0F172A),
+                              ),
+                              validator: isEdit
+                                  ? null
+                                  : (val) {
+                                      if (val == null || val.trim().isEmpty) {
+                                        return 'Model OEM is required';
+                                      }
+                                      return null;
+                                    },
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      ElevatedButton(
-                        onPressed: _isSubmitting
-                            ? null
-                            : () async {
-                                if (!_formKey.currentState!.validate()) return;
-                                setState(() => _isSubmitting = true);
+                      const SizedBox(height: 14),
 
-                                final cubit = widget.parentContext.read<ModelManagementCubit>();
-                                final response = isEdit
-                                    ? await cubit.updateModelRecord(
-                                        id: widget.model!.id,
-                                        name: _nameCtrl.text.trim(),
-                                        oem: _oemCtrl.text.trim(),
-                                        description: _descCtrl.text.trim(),
-                                        fileName: _selectedFileName,
-                                      )
-                                    : await cubit.createModelRecord(
-                                        name: _nameCtrl.text.trim(),
-                                        oem: _oemCtrl.text.trim(),
-                                        description: _descCtrl.text.trim(),
-                                        fileName: _selectedFileName,
-                                      );
+                      // Row 2: Model Description
+                      TextFormField(
+                        controller: _descCtrl,
+                        maxLines: 2,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        decoration: _dialogInputDecoration(
+                          ModelConstants.modelDescLabel,
+                          prefixIcon: Icons.description_outlined,
+                          hintText:
+                              'Enter hardware specifications and features',
+                        ),
+                        validator: (val) {
+                          if (val == null || val.trim().isEmpty) {
+                            return 'Model description is required';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
 
-                                if (context.mounted) {
-                                  _dismissKeyboardAndPop();
-                                  ScaffoldMessenger.of(widget.parentContext).showSnackBar(
-                                    SnackBar(
-                                      content: Row(
-                                        children: [
-                                          Icon(
-                                            response.isSuccess
-                                                ? Icons.check_circle_rounded
-                                                : Icons.error_outline_rounded,
-                                            color: Colors.white,
-                                            size: 20,
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Text(
-                                            response.isSuccess
-                                                ? (response.message.isNotEmpty
+                      // Row 3: Image Picker Container
+                      _ModelImagePickerField(
+                        fileName: _selectedFileName,
+                        fileBytes: _selectedFileBytes,
+                        existingLogoUrl: widget.model?.modelLogoUrl,
+                        errorText: _imageError,
+                        isEdit: isEdit,
+                        onTap: _isSubmitting ? null : _pickImage,
+                        onClear: _isSubmitting ? null : _clearImage,
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Action Buttons (Cancel & Submit)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          OutlinedButton(
+                            onPressed: _isSubmitting
+                                ? null
+                                : _dismissKeyboardAndPop,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF475569),
+                              side: const BorderSide(color: Color(0xFFCBD5E1)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 14,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: const Text(
+                              ModelConstants.cancelBtn,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          ElevatedButton(
+                            onPressed: _isSubmitting
+                                ? null
+                                : () async {
+                                    final formValid =
+                                        _formKey.currentState!.validate();
+                                    final hasImage = _selectedFileBytes != null ||
+                                        (_selectedFilePath?.isNotEmpty ??
+                                            false);
+                                    if (!isEdit && !hasImage) {
+                                      setState(() {
+                                        _imageError =
+                                            ModelConstants.imageRequiredError;
+                                      });
+                                    }
+                                    if (!formValid || (!isEdit && !hasImage)) {
+                                      return;
+                                    }
+
+                                    final orig = widget.model;
+                                    final nameVal = _nameCtrl.text.trim();
+                                    final oemVal = _oemCtrl.text.trim();
+                                    final descVal = _descCtrl.text.trim();
+
+                                    final hasTextChanges = orig != null &&
+                                        (nameVal != orig.name ||
+                                            descVal != orig.description);
+
+                                    if (isEdit &&
+                                        !hasTextChanges &&
+                                        !hasImage) {
+                                      setState(() {
+                                        _submitError =
+                                            ModelConstants.noChangesError;
+                                      });
+                                      return;
+                                    }
+
+                                    setState(() {
+                                      _isSubmitting = true;
+                                      _submitError = null;
+                                    });
+
+                                    final messenger = ScaffoldMessenger.of(
+                                      widget.parentContext,
+                                    );
+                                    final cubit = widget.parentContext
+                                        .read<ModelManagementCubit>();
+                                    final response = isEdit
+                                        ? await cubit.updateModelRecord(
+                                            id: orig!.id,
+                                            name: nameVal,
+                                            description: descVal,
+                                            filePath: _selectedFilePath,
+                                            fileBytes: _selectedFileBytes,
+                                            fileName: _selectedFileName,
+                                          )
+                                        : await cubit.createModelRecord(
+                                            name: nameVal,
+                                            oem: oemVal,
+                                            description: descVal,
+                                            filePath: _selectedFilePath,
+                                            fileBytes: _selectedFileBytes,
+                                            fileName: _selectedFileName,
+                                          );
+
+                                    if (!mounted) return;
+                                    if (!response.isSuccess) {
+                                      setState(() {
+                                        _isSubmitting = false;
+                                        _submitError = response.message.isNotEmpty
+                                            ? response.message
+                                            : 'Failed to save model';
+                                      });
+                                      return;
+                                    }
+
+                                    _dismissKeyboardAndPop();
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.check_circle_rounded,
+                                              color: Colors.white,
+                                              size: 20,
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                response.message.isNotEmpty
                                                     ? response.message
                                                     : (isEdit
-                                                        ? 'Model Details updated successfully'
-                                                        : 'Model Details added successfully'))
-                                                : 'Failed to save model',
-                                            style: const TextStyle(fontWeight: FontWeight.w600),
-                                          ),
-                                        ],
+                                                          ? 'Model Details updated successfully'
+                                                          : 'Model Details added successfully'),
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        backgroundColor: const Color(0xFF10B981),
+                                        behavior: SnackBarBehavior.floating,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
                                       ),
-                                      backgroundColor: response.isSuccess
-                                          ? const Color(0xFF10B981)
-                                          : const Color(0xFFEF4444),
-                                      behavior: SnackBarBehavior.floating,
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                    ),
-                                  );
-                                }
-                              },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2563EB),
-                          foregroundColor: Colors.white,
-                          elevation: 2,
-                          shadowColor: const Color(0xFF2563EB).withValues(alpha: 0.3),
-                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: _isSubmitting
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                                ),
-                              )
-                            : Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(isEdit ? Icons.save_rounded : Icons.add_rounded, size: 18),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    ModelConstants.submitBtn,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
+                                    );
+                                  },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF2563EB),
+                              foregroundColor: Colors.white,
+                              elevation: 2,
+                              shadowColor: const Color(0xFF2563EB)
+                                  .withValues(alpha: 0.3),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                                vertical: 14,
                               ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: _isSubmitting
+                                ? const CustomDualRingLoader(
+                                    size: 20,
+                                    onDarkBackground: true,
+                                  )
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        isEdit
+                                            ? Icons.save_rounded
+                                            : Icons.add_rounded,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        ModelConstants.submitBtn,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -1057,7 +1290,8 @@ class _AnimatedModelCard extends StatefulWidget {
   State<_AnimatedModelCard> createState() => _AnimatedModelCardState();
 }
 
-class _AnimatedModelCardState extends State<_AnimatedModelCard> with SingleTickerProviderStateMixin {
+class _AnimatedModelCardState extends State<_AnimatedModelCard>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
@@ -1078,7 +1312,10 @@ class _AnimatedModelCardState extends State<_AnimatedModelCard> with SingleTicke
       vsync: this,
       duration: Duration(milliseconds: 350 + (widget.index % 5) * 60),
     );
-    _fadeAnimation = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    _fadeAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOut,
+    );
     _slideAnimation = Tween<Offset>(
       begin: const Offset(0, 0.1),
       end: Offset.zero,
@@ -1104,7 +1341,9 @@ class _AnimatedModelCardState extends State<_AnimatedModelCard> with SingleTicke
     final showDesc = visibleCols.contains('Description');
     final showCreatedDate = visibleCols.contains('Created Date');
 
-    final hashVal = modelItem.name.isNotEmpty ? modelItem.name.hashCode.abs() : widget.index;
+    final hashVal = modelItem.name.isNotEmpty
+        ? modelItem.name.hashCode.abs()
+        : widget.index;
     final gradientColors = _modelGradients[hashVal % _modelGradients.length];
 
     return FadeTransition(
@@ -1112,247 +1351,135 @@ class _AnimatedModelCardState extends State<_AnimatedModelCard> with SingleTicke
       child: SlideTransition(
         position: _slideAnimation,
         child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: const Color(0xFFE2E8F0),
-              width: 1,
-            ),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
+                color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
               ),
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(12),
             child: Container(
               decoration: BoxDecoration(
                 border: Border(
-                  left: BorderSide(
-                    color: gradientColors.first,
-                    width: 5,
-                  ),
+                  left: BorderSide(color: gradientColors.first, width: 4),
                 ),
               ),
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Top Row: Hardware Monogram Avatar Circle, Model Name & OEM Badge
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Hardware Model Avatar Circle
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: gradientColors,
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: gradientColors.first.withValues(alpha: 0.3),
-                              blurRadius: 7,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.category_rounded,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                        ),
+                      _ModelCardAvatar(
+                        logoUrl: modelItem.modelLogoUrl,
+                        gradientColors: gradientColors,
                       ),
-                      const SizedBox(width: 14),
-
-                      // Model Name & OEM Tag
+                      const SizedBox(width: 10),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             if (showName)
                               Text(
-                                modelItem.name.isNotEmpty ? modelItem.name : '-',
+                                modelItem.name.isNotEmpty
+                                    ? modelItem.name
+                                    : '-',
                                 style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
                                   color: Color(0xFF0F172A),
-                                  letterSpacing: -0.3,
                                 ),
                               ),
-                            if (showOem && modelItem.oem.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFEFF6FF),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: const Color(0xFFBFDBFE)),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(
-                                          Icons.precision_manufacturing_outlined,
-                                          size: 13,
-                                          color: Color(0xFF2563EB),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          'OEM: ${modelItem.oem}',
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            color: Color(0xFF2563EB),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                            if (showOem && modelItem.oem.isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEFF6FF),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: const Color(0xFFBFDBFE),
                                   ),
-                                ],
+                                ),
+                                child: Text(
+                                  '${ModelConstants.oemPrefix}${modelItem.oem}',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.primaryBlue,
+                                  ),
+                                ),
                               ),
-                            ],
                           ],
                         ),
                       ),
                     ],
                   ),
-
-                  // Model Description Container
                   if (showDesc && modelItem.description.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFF1F5F9)),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(
-                            Icons.info_outline_rounded,
-                            size: 15,
-                            color: Color(0xFF64748B),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              modelItem.description,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                height: 1.3,
-                                color: Color(0xFF475569),
-                                fontWeight: FontWeight.w400,
-                              ),
-                            ),
-                          ),
-                        ],
+                    const SizedBox(height: 6),
+                    Text(
+                      modelItem.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        height: 1.3,
+                        color: Color(0xFF475569),
                       ),
                     ),
                   ],
-
-                  const SizedBox(height: 12),
-                  const Divider(color: Color(0xFFF1F5F9), height: 1),
-                  const SizedBox(height: 10),
-
-                  // Bottom Row: Created Date & Explicit Action Buttons (Edit & Delete)
+                  const Divider(color: Color(0xFFF1F5F9), height: 14),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      // Created Date
                       Row(
                         children: [
                           if (showCreatedDate) ...[
-                            const Icon(Icons.calendar_today_outlined, size: 12, color: Color(0xFF94A3B8)),
+                            const Icon(
+                              Icons.calendar_today_outlined,
+                              size: 12,
+                              color: Color(0xFF94A3B8),
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               modelItem.formattedCreatedDate,
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: Color(0xFF64748B),
-                                fontWeight: FontWeight.w400,
                               ),
                             ),
                           ],
                         ],
                       ),
-
-                      // Explicit Inline Action Buttons (Edit & Delete)
                       Row(
                         children: [
-                          // Edit Button
-                          InkWell(
+                          _CardActionChip(
+                            icon: Icons.edit_note_rounded,
+                            label: ModelConstants.editLabel,
+                            color: AppTheme.primaryBlue,
+                            backgroundColor: const Color(0xFFEFF6FF),
+                            borderColor: const Color(0xFFBFDBFE),
                             onTap: widget.onEdit,
-                            borderRadius: BorderRadius.circular(8),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFEFF6FF),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: const Color(0xFFBFDBFE)),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: const [
-                                  Icon(Icons.edit_note_rounded, size: 16, color: Color(0xFF2563EB)),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    'Edit',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF2563EB),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
                           ),
-                          const SizedBox(width: 8),
-
-                          // Delete Button
-                          InkWell(
+                          const SizedBox(width: 6),
+                          _CardActionChip(
+                            icon: Icons.delete_outline_rounded,
+                            label: ModelConstants.deleteLabel,
+                            color: const Color(0xFFEF4444),
+                            backgroundColor: const Color(0xFFFEF2F2),
+                            borderColor: const Color(0xFFFECACA),
                             onTap: widget.onDelete,
-                            borderRadius: BorderRadius.circular(8),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFEF2F2),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: const Color(0xFFFECACA)),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: const [
-                                  Icon(Icons.delete_outline_rounded, size: 16, color: Color(0xFFEF4444)),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    'Delete',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFFEF4444),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
                           ),
                         ],
                       ),
@@ -1364,6 +1491,290 @@ class _AnimatedModelCardState extends State<_AnimatedModelCard> with SingleTicke
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CompactActionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool outlined;
+  final VoidCallback? onTap;
+
+  const _CompactActionButton({
+    required this.icon,
+    required this.label,
+    required this.outlined,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = outlined ? AppTheme.primaryBlue : Colors.white;
+    return Material(
+      color: outlined ? Colors.white : AppTheme.primaryBlue,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          height: 36,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: outlined ? Border.all(color: AppTheme.primaryBlue) : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 16, color: fg),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: fg,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CardActionChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color backgroundColor;
+  final Color borderColor;
+  final VoidCallback onTap;
+
+  const _CardActionChip({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.backgroundColor,
+    required this.borderColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ModelImagePickerField extends StatelessWidget {
+  final String? fileName;
+  final Uint8List? fileBytes;
+  final String? existingLogoUrl;
+  final String? errorText;
+  final bool isEdit;
+  final VoidCallback? onTap;
+  final VoidCallback? onClear;
+
+  const _ModelImagePickerField({
+    required this.fileName,
+    required this.fileBytes,
+    this.existingLogoUrl,
+    required this.errorText,
+    required this.isEdit,
+    required this.onTap,
+    required this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasNewFile = fileName != null && fileName!.isNotEmpty;
+    final hasExistingUrl =
+        existingLogoUrl != null && existingLogoUrl!.trim().isNotEmpty;
+    final borderColor = errorText != null
+        ? const Color(0xFFEF4444)
+        : (hasNewFile ? AppTheme.primaryBlue : const Color(0xFFCBD5E1));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: borderColor),
+            ),
+            child: Row(
+              children: [
+                if (fileBytes != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.memory(
+                      fileBytes!,
+                      width: 44,
+                      height: 44,
+                      fit: BoxFit.cover,
+                    ),
+                  )
+                else if (hasExistingUrl)
+                  ModelLogoThumbnail(
+                    url: existingLogoUrl!.trim(),
+                    fallback: const _UploadPlaceholderIcon(),
+                  )
+                else
+                  const _UploadPlaceholderIcon(),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        hasNewFile
+                            ? fileName!
+                            : (hasExistingUrl
+                                ? ModelConstants.currentModelLogo
+                                : ModelConstants.chooseImageBtn),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: hasNewFile || hasExistingUrl
+                              ? AppTheme.primaryBlue
+                              : const Color(0xFF1E293B),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        isEdit
+                            ? ModelConstants.imagePickerEditSubtext
+                            : ModelConstants.imagePickerSubtext,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (hasNewFile)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: Color(0xFF64748B),
+                    ),
+                    onPressed: onClear,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (errorText != null) ...[
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: Text(
+              errorText!,
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: Color(0xFFEF4444),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _UploadPlaceholderIcon extends StatelessWidget {
+  const _UploadPlaceholderIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: const Icon(
+        Icons.cloud_upload_rounded,
+        color: AppTheme.primaryBlue,
+        size: 20,
+      ),
+    );
+  }
+}
+
+class _ModelCardAvatar extends StatelessWidget {
+  final String logoUrl;
+  final List<Color> gradientColors;
+
+  const _ModelCardAvatar({
+    required this.logoUrl,
+    required this.gradientColors,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        gradient: LinearGradient(
+          colors: gradientColors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: const Icon(
+        Icons.point_of_sale_rounded,
+        color: Colors.white,
+        size: 19,
+      ),
+    );
+
+    if (logoUrl.trim().isEmpty) return fallback;
+    return ModelLogoThumbnail(
+      url: logoUrl.trim(),
+      size: 38,
+      fallback: fallback,
     );
   }
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../core/constants/app_strings.dart';
 import '../core/network/api_client.dart';
+import '../core/network/session_manager.dart';
 import '../features/auth/data/repositories/auth_repository.dart';
 import '../features/auth/presentation/cubit/auth_cubit.dart';
 import '../features/home/data/repositories/home_repository.dart';
@@ -29,7 +31,8 @@ class App extends StatelessWidget {
         ),
       ],
       child: MaterialApp(
-        title: 'TMS - Terminal Management System',
+        navigatorKey: SessionManager.navigatorKey,
+        title: AppStrings.appName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         initialRoute: AppRoutes.splash,

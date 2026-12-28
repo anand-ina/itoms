@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import '../../data/models/report_chart_model.dart';
 import '../../constants/home_constants.dart';
+import '../../../../core/widgets/custom_loader.dart';
 
 class DeviceInsightsChart extends StatefulWidget {
   final ReportChartData onlineReport;
@@ -525,12 +526,7 @@ class _DeviceInsightsChartState extends State<DeviceInsightsChart>
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Center(
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              Color(0xFF2563EB),
-                            ),
-                          ),
+                          child: CustomLoader(size: 56),
                         ),
                       ),
                   ],

@@ -6,6 +6,7 @@ import '../models/device_associated_acquirer_model.dart';
 import '../models/device_audit_report_model.dart';
 import '../models/device_heartbeat_report_model.dart';
 import '../models/device_overview_model.dart';
+import '../models/device_transaction_model.dart';
 
 class DeviceDetailRepository implements IDeviceDetailRepository {
   final ApiClient apiClient;
@@ -165,6 +166,54 @@ class DeviceDetailRepository implements IDeviceDetailRepository {
     );
 
     return _parseGraphData((response.data as Map<String, dynamic>)['outputData']);
+  }
+
+  String _formatLocalAsIsoZ(DateTime dt) {
+    final local = dt.toLocal();
+    final y = local.year.toString().padLeft(4, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final d = local.day.toString().padLeft(2, '0');
+    final h = local.hour.toString().padLeft(2, '0');
+    final min = local.minute.toString().padLeft(2, '0');
+    final s = local.second.toString().padLeft(2, '0');
+    final ms = local.millisecond.toString().padLeft(3, '0');
+    return '$y-$m-${d}T$h:$min:$s.${ms}Z';
+  }
+
+  @override
+  Future<DeviceTransactionSearchResponseModel> fetchDeviceTransactions({
+    required String deviceSerialNumber,
+    required String tid,
+    required DateTime startDate,
+    required DateTime endDate,
+    int page = 0,
+    int size = 25,
+  }) async {
+    final payload = {
+      'apiInContext': {
+        'inputRefId': Helpers.generateRefId(),
+        'timeStamp': DateTime.now().toUtc().toIso8601String(),
+      },
+      'deviceMetadata': {
+        'deviceId': 'string',
+      },
+      'startDate': _formatLocalAsIsoZ(startDate),
+      'endDate': _formatLocalAsIsoZ(endDate),
+      'sortBy': 'transactionStatus',
+      'tid': tid,
+      'deviceId': deviceSerialNumber,
+      'page': page,
+      'size': size,
+    };
+
+    final response = await apiClient.post(
+      ApiConstants.searchTransactionsUrl,
+      data: payload,
+    );
+
+    return DeviceTransactionSearchResponseModel.fromJson(
+      response.data as Map<String, dynamic>,
+    );
   }
 
   Map<String, double> _parseGraphData(dynamic data) {

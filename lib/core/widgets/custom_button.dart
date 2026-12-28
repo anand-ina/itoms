@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../app/theme/app_theme.dart';
+import 'custom_loader.dart';
 
 class CustomButton extends StatelessWidget {
   final String text;
@@ -22,7 +24,7 @@ class CustomButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final themeBg = backgroundColor ?? const Color(0xFF2C40BA);
+    final themeBg = backgroundColor ?? AppTheme.primaryBlue;
 
     return Container(
       width: width ?? double.infinity,
@@ -48,14 +50,7 @@ class CustomButton extends StatelessWidget {
           ),
         ),
         child: isLoading
-            ? const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                ),
-              )
+            ? const CustomDualRingLoader(size: 24, onDarkBackground: true)
             : Text(
                 text,
                 style: TextStyle(

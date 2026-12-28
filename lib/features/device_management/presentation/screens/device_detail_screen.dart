@@ -4,13 +4,18 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../../app/routes/app_routes.dart';
+import '../../../../app/theme/app_theme.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../shared_widgets/main_layout.dart';
+import '../../../../core/widgets/brand_pattern_background.dart';
+import '../../../../core/widgets/custom_loader.dart';
+import '../../../../shared_widgets/custom_drawer.dart';
+import '../../../../shared_widgets/custom_header.dart';
 import '../../constants/device_detail_constants.dart';
 import '../../data/models/device_associated_acquirer_model.dart';
 import '../../data/models/device_heartbeat_report_model.dart';
 import '../../data/models/device_item_model.dart';
 import '../../data/models/device_overview_model.dart';
+import '../../data/models/device_transaction_model.dart';
 import '../../data/repositories/device_detail_repository.dart';
 import '../cubit/device_detail_cubit.dart';
 import '../cubit/device_detail_state.dart';
@@ -99,262 +104,249 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
 
   @override
   Widget build(BuildContext context) {
-    return MainLayout(
-      currentRoute: AppRoutes.device,
-      scrollController: _scrollController,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Breadcrumbs
-          Row(
+    return BrandPatternBackground(
+      backgroundColor: AppTheme.surfaceTint,
+      intensity: 0.65,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: const CustomHeader(),
+        drawer: const Drawer(
+          child: SafeArea(
+            top: false,
+            bottom: true,
+            child: CustomDrawer(currentRoute: AppRoutes.device),
+          ),
+        ),
+        body: SafeArea(
+          top: false,
+          bottom: true,
+          child: BlocBuilder<DeviceDetailCubit, DeviceDetailState>(
+            builder: (context, state) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Sticky Top Header + Tab Bar
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            InkWell(
+                              onTap: () => Navigator.of(context).pop(),
+                              child: const Text(
+                                DeviceDetailConstants.breadcrumbParent,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF94A3B8),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFF94A3B8)),
+                            const SizedBox(width: 6),
+                            const Text(
+                              DeviceDetailConstants.breadcrumbChild,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF64748B),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+
+                        // Compact Pinned Device Summary Card
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Row(
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF334155), size: 20),
+                                onPressed: () => Navigator.of(context).pop(),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(),
+                              ),
+                              const SizedBox(width: 10),
+                              Image.network(
+                                DeviceDetailConstants.deviceIconNetworkUrl,
+                                height: 32,
+                                width: 32,
+                                fit: BoxFit.contain,
+                                errorBuilder: (context, error, stackTrace) => Container(
+                                  padding: const EdgeInsets.all(5),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFEFF6FF),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Icon(Icons.point_of_sale_rounded, color: AppTheme.primaryBlue, size: 18),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      DeviceDetailConstants.detailTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                    Text(
+                                      widget.device.serialNumber,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppTheme.primaryBlue,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              _OnlineStatusBadge(
+                                onlineStatus: state is DeviceDetailLoaded &&
+                                        state.overview.onlineStatus.isNotEmpty
+                                    ? state.overview.onlineStatus
+                                    : widget.device.onlineStatus,
+                                isLoading: state is DeviceDetailLoading,
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (state is DeviceDetailLoaded) ...[
+                          const SizedBox(height: 8),
+                          _buildNavigationTabs(context, state.selectedTab),
+                        ],
+                      ],
+                    ),
+                  ),
+
+                  // Scrollable Tab Body
+                  Expanded(
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+                      child: _buildBodyContent(context, state),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBodyContent(BuildContext context, DeviceDetailState state) {
+    if (state is DeviceDetailLoading || state is DeviceDetailInitial) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 60),
+        child: CustomLoader(message: 'Loading device overview...', size: 68),
+      );
+    } else if (state is DeviceDetailError) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
             children: [
-              InkWell(
-                onTap: () => Navigator.of(context).pop(),
-                child: const Text(
-                  DeviceDetailConstants.breadcrumbParent,
-                  style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8), fontWeight: FontWeight.w500),
-                ),
-              ),
-              const SizedBox(width: 6),
-              const Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFF94A3B8)),
-              const SizedBox(width: 6),
-              const Text(
-                DeviceDetailConstants.breadcrumbChild,
-                style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+              const Icon(Icons.error_outline_rounded, size: 42, color: Color(0xFFEF4444)),
+              const SizedBox(height: 12),
+              Text(state.message),
+              const SizedBox(height: 12),
+              ElevatedButton(
+                onPressed: () => context.read<DeviceDetailCubit>().fetchDeviceDetails(
+                      serialNumber: widget.device.serialNumber,
+                      deviceId: widget.device.id,
+                    ),
+                child: const Text('Retry'),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-
-          // Top Header Card with Back Button, Device Image, Title, Serial & Offline Badge
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-                  blurRadius: 12,
-                  offset: const Offset(0, 3),
-                ),
-              ],
+        ),
+      );
+    } else if (state is DeviceDetailLoaded) {
+      if (state.selectedTab == 0) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildStatsRow(state.overview),
+            const SizedBox(height: 10),
+            _buildTerminalDetailsSection(state.overview),
+            const SizedBox(height: 10),
+            _buildAuditDetailsSection(state.auditList),
+            const SizedBox(height: 10),
+            _buildNetworkSection(state.overview),
+            const SizedBox(height: 10),
+            _buildGraphCard(
+              title: 'Activity',
+              dataMap: state.activityGraph.isNotEmpty
+                  ? state.activityGraph
+                  : state.overview.activityGraph,
+              lineColor: const Color(0xFF3B82F6),
             ),
-            child: Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF334155), size: 20),
-                  onPressed: () => Navigator.of(context).pop(),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                ),
-                const SizedBox(width: 14),
-                Image.network(
-                  DeviceDetailConstants.deviceIconNetworkUrl,
-                  height: 36,
-                  fit: BoxFit.contain,
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.point_of_sale_rounded, color: Color(0xFF2563EB), size: 20),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      DeviceDetailConstants.detailTitle,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    Text(
-                      widget.device.serialNumber,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF2563EB),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 16),
-
-                // Offline / Online Status Pill
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: widget.device.isBlocked
-                        ? const Color(0xFFFEF2F2)
-                        : const Color(0xFFFEF2F2), // Matching red offline design
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFFECACA)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFEF4444),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        DeviceDetailConstants.offlineBadge,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFEF4444),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            const SizedBox(height: 10),
+            _buildLocationSection(state.overview),
+            const SizedBox(height: 10),
+            _buildGraphCardWithFilter(
+              context: context,
+              title: DeviceDetailConstants.sectionTrafficMB,
+              dataMap: state.trafficGraph.isNotEmpty
+                  ? state.trafficGraph
+                  : state.overview.trafficGraph,
+              selectedFilter: state.trafficSortBy,
+              lineColor: const Color(0xFF3B82F6),
+              onFilterChanged: (val) {
+                context.read<DeviceDetailCubit>().changeTrafficFilter(widget.device.serialNumber, val);
+              },
             ),
-          ),
-          const SizedBox(height: 20),
-
-          // Main Cubit Body
-          BlocBuilder<DeviceDetailCubit, DeviceDetailState>(
-            builder: (context, state) {
-              if (state is DeviceDetailLoading || state is DeviceDetailInitial) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 80),
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        CircularProgressIndicator(color: Color(0xFF2563EB)),
-                        SizedBox(height: 16),
-                        Text(
-                          'Loading device overview...',
-                          style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              } else if (state is DeviceDetailError) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(40),
-                    child: Column(
-                      children: [
-                        const Icon(Icons.error_outline_rounded, size: 48, color: Color(0xFFEF4444)),
-                        const SizedBox(height: 16),
-                        Text(state.message),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: () => context.read<DeviceDetailCubit>().fetchDeviceDetails(
-                                serialNumber: widget.device.serialNumber,
-                                deviceId: widget.device.id,
-                              ),
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              } else if (state is DeviceDetailLoaded) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Navigation Tabs Row
-                    _buildNavigationTabs(context, state.selectedTab),
-                    const SizedBox(height: 24),
-
-                    if (state.selectedTab == 0) ...[
-                      // Top 3 Stats Cards
-                      _buildStatsRow(state.overview),
-                      const SizedBox(height: 24),
-
-                      // Section 1: Terminal Details
-                      _buildTerminalDetailsSection(state.overview),
-                      const SizedBox(height: 24),
-
-                      // Section 2: Audit Details
-                      _buildAuditDetailsSection(state.auditList),
-                      const SizedBox(height: 24),
-
-                      // Section 3: Network
-                      _buildNetworkSection(state.overview),
-                      const SizedBox(height: 24),
-
-                      // Section 4: Activity Graph
-                      _buildGraphCard(
-                        title: 'Activity',
-                        dataMap: state.activityGraph.isNotEmpty ? state.activityGraph : state.overview.activityGraph,
-                        lineColor: const Color(0xFF3B82F6),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Section 5: Location
-                      _buildLocationSection(state.overview),
-                      const SizedBox(height: 24),
-
-                      // Section 6: Traffic (MB)
-                      _buildGraphCardWithFilter(
-                        context: context,
-                        title: DeviceDetailConstants.sectionTrafficMB,
-                        dataMap: state.trafficGraph.isNotEmpty ? state.trafficGraph : state.overview.trafficGraph,
-                        selectedFilter: state.trafficSortBy,
-                        lineColor: const Color(0xFF3B82F6),
-                        onFilterChanged: (val) {
-                          context.read<DeviceDetailCubit>().changeTrafficFilter(widget.device.serialNumber, val);
-                        },
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Section 7: Card Method
-                      _buildCardMethodSection(),
-                      const SizedBox(height: 24),
-
-                      // Section 8: Average Signal Strength (%)
-                      _buildGraphCardWithFilter(
-                        context: context,
-                        title: DeviceDetailConstants.sectionAverageSignal,
-                        dataMap: state.signalGraph.isNotEmpty ? state.signalGraph : state.overview.signalGraph,
-                        selectedFilter: state.signalSortBy,
-                        lineColor: const Color(0xFF3B82F6),
-                        onFilterChanged: (val) {
-                          context.read<DeviceDetailCubit>().changeSignalFilter(widget.device.serialNumber, val);
-                        },
-                      ),
-                    ] else if (state.selectedTab == 1) ...[
-                      // Acquirer Tab
-                      _buildAcquirersTab(state),
-                    ] else if (state.selectedTab == 3) ...[
-                      // HeartBeat Tab
-                      _buildHeartBeatTab(state),
-                    ] else if (state.selectedTab == 4) ...[
-                      // Installed Apps Tab
-                      _buildInstalledAppsTab(state),
-                    ] else ...[
-                      // Placeholder for other tabs (Transactions)
-                      _buildTabPlaceholder(state.selectedTab),
-                    ],
-                  ],
-                );
-              }
-              return const SizedBox.shrink();
-            },
-          ),
-          const SizedBox(height: 36),
-        ],
-      ),
-    );
+            const SizedBox(height: 10),
+            _buildCardMethodSection(),
+            const SizedBox(height: 10),
+            _buildGraphCardWithFilter(
+              context: context,
+              title: DeviceDetailConstants.sectionAverageSignal,
+              dataMap: state.signalGraph.isNotEmpty
+                  ? state.signalGraph
+                  : state.overview.signalGraph,
+              selectedFilter: state.signalSortBy,
+              lineColor: const Color(0xFF3B82F6),
+              onFilterChanged: (val) {
+                context.read<DeviceDetailCubit>().changeSignalFilter(widget.device.serialNumber, val);
+              },
+            ),
+          ],
+        );
+      } else if (state.selectedTab == 1) {
+        return _buildAcquirersTab(state);
+      } else if (state.selectedTab == 2) {
+        return _buildTransactionsTab(context, state);
+      } else if (state.selectedTab == 3) {
+        return _buildHeartBeatTab(state);
+      } else if (state.selectedTab == 4) {
+        return _buildInstalledAppsTab(state);
+      } else {
+        return _buildTabPlaceholder(state.selectedTab);
+      }
+    }
+    return const SizedBox.shrink();
   }
 
   Widget _buildNavigationTabs(BuildContext context, int selectedIndex) {
@@ -368,41 +360,71 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
 
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0), width: 1)),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: List.generate(tabs.length, (index) {
-            final isSelected = index == selectedIndex;
-            return InkWell(
-              onTap: () => context.read<DeviceDetailCubit>().changeTab(
-                index,
-                deviceId: widget.device.id,
-                serialNumber: widget.device.serialNumber,
-              ),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(
-                      color: isSelected ? const Color(0xFF2563EB) : Colors.transparent,
-                      width: 2,
-                    ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: List.generate(tabs.length, (index) {
+              final isSelected = index == selectedIndex;
+              return InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () {
+                  if (_scrollController.hasClients) {
+                    _scrollController.jumpTo(0);
+                  }
+                  context.read<DeviceDetailCubit>().changeTab(
+                        index,
+                        deviceId: widget.device.id,
+                        serialNumber: widget.device.serialNumber,
+                        tid: widget.device.terminalId,
+                      );
+                },
+                child: IntrinsicWidth(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 9, 14, 6),
+                        child: Text(
+                          tabs[index],
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight:
+                                isSelected ? FontWeight.w700 : FontWeight.w500,
+                            color: isSelected
+                                ? AppTheme.primaryBlue
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOutCubic,
+                        height: 3.5,
+                        margin: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppTheme.primaryBlue
+                              : Colors.transparent,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(6),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                child: Text(
-                  tabs[index],
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                    color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
-                  ),
-                ),
-              ),
-            );
-          }),
+              );
+            }),
+          ),
         ),
       ),
     );
@@ -412,43 +434,75 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth > 700;
-        final cardWidth = isWide ? (constraints.maxWidth - 32) / 3 : constraints.maxWidth;
-
-        return Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            // Card 1: Storage
-            _buildStatCard(
-              width: cardWidth,
-              icon: Icons.storage_rounded,
-              iconBgColor: const Color(0xFFEFF6FF),
-              iconColor: const Color(0xFF2563EB),
-              value: '${overview.totalStorage}/${overview.currentStorage}',
-              label: DeviceDetailConstants.labelStorage,
-            ),
-            Row(
-              children: [
-                _buildStatCard(
-                  width: (constraints.maxWidth - 32) / 2,
+        if (isWide) {
+          return Row(
+            children: [
+              Expanded(
+                child: _buildStatCard(
+                  icon: Icons.storage_rounded,
+                  iconBgColor: const Color(0xFFEFF6FF),
+                  iconColor: AppTheme.primaryBlue,
+                  value: '${overview.totalStorage}/${overview.currentStorage}',
+                  label: DeviceDetailConstants.labelStorage,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildStatCard(
                   icon: Icons.show_chart_rounded,
                   iconBgColor: const Color(0xFFEFF6FF),
-                  iconColor: const Color(0xFF2563EB),
+                  iconColor: AppTheme.primaryBlue,
                   value: '${overview.totalTraffic.toStringAsFixed(0)} MB',
                   label: DeviceDetailConstants.labelTraffic,
                 ),
-                SizedBox(width: 10,),
-                _buildStatCard(
-                  width: (constraints.maxWidth - 32) / 2,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildStatCard(
                   icon: Icons.battery_full_rounded,
                   iconBgColor: const Color(0xFFEFF6FF),
-                  iconColor: const Color(0xFF2563EB),
+                  iconColor: AppTheme.primaryBlue,
                   value: '${overview.batteryStatus} %',
                   label: DeviceDetailConstants.labelBattery,
                 ),
+              ),
+            ],
+          );
+        }
+
+        return Column(
+          children: [
+            _buildStatCard(
+              icon: Icons.storage_rounded,
+              iconBgColor: const Color(0xFFEFF6FF),
+              iconColor: AppTheme.primaryBlue,
+              value: '${overview.totalStorage}/${overview.currentStorage}',
+              label: DeviceDetailConstants.labelStorage,
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildStatCard(
+                    icon: Icons.show_chart_rounded,
+                    iconBgColor: const Color(0xFFEFF6FF),
+                    iconColor: AppTheme.primaryBlue,
+                    value: '${overview.totalTraffic.toStringAsFixed(0)} MB',
+                    label: DeviceDetailConstants.labelTraffic,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildStatCard(
+                    icon: Icons.battery_full_rounded,
+                    iconBgColor: const Color(0xFFEFF6FF),
+                    iconColor: AppTheme.primaryBlue,
+                    value: '${overview.batteryStatus} %',
+                    label: DeviceDetailConstants.labelBattery,
+                  ),
+                ),
               ],
             ),
-
           ],
         );
       },
@@ -456,7 +510,6 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
   }
 
   Widget _buildStatCard({
-    required double width,
     required IconData icon,
     required Color iconBgColor,
     required Color iconColor,
@@ -464,51 +517,49 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
     required String label,
   }) {
     return Container(
-      width: width,
-      padding: const EdgeInsets.all(20),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: iconBgColor,
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: iconColor, size: 22),
+            child: Icon(icon, color: iconColor, size: 18),
           ),
-          const SizedBox(width: 16),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF0F172A),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFF64748B),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF64748B),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -558,14 +609,11 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
       icon: Icons.build_circle_outlined,
       child: LayoutBuilder(
         builder: (context, constraints) {
-
-
-          // Two fields per row
-          final fieldWidth = (constraints.maxWidth - 32) / 2;
+          final fieldWidth = (constraints.maxWidth - 16) / 2;
 
           return Wrap(
-            spacing: 32,
-            runSpacing: 24,
+            spacing: 16,
+            runSpacing: 12,
             children: fields
                 .map(
                   (field) => SizedBox(
@@ -595,21 +643,21 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontSize: 12,
+            fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF475569),
+            color: Color(0xFF64748B),
           ),
         ),
-        const SizedBox(height: 7),
+        const SizedBox(height: 3),
         Text(
           value,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             fontSize: 13,
-            fontWeight: FontWeight.w400,
+            fontWeight: FontWeight.w500,
             color: Color(0xFF0F172A),
-            height: 1.4,
+            height: 1.3,
           ),
         ),
       ],
@@ -729,15 +777,11 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
       icon: Icons.alt_route_outlined,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          // Mobile: 1 field per row
-
-
-          // Desktop / Tablet: 2 fields per row
-          final fieldWidth = (constraints.maxWidth - 32) / 2;
+          final fieldWidth = (constraints.maxWidth - 16) / 2;
 
           return Wrap(
-            spacing: 32,
-            runSpacing: 24,
+            spacing: 16,
+            runSpacing: 12,
             children: fields
                 .map(
                   (field) => SizedBox(
@@ -767,21 +811,21 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontSize: 10,
+            fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF475569),
+            color: Color(0xFF64748B),
           ),
         ),
-        const SizedBox(height: 7),
+        const SizedBox(height: 3),
         Text(
           value.isNotEmpty ? value : '-',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             fontSize: 13,
-            fontWeight: FontWeight.w400,
-            color:  Colors.black,
-            height: 1.4,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF0F172A),
+            height: 1.3,
           ),
         ),
       ],
@@ -825,7 +869,7 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
     return _buildSectionCard(
       title: title,
       child: SizedBox(
-        height: 220,
+        height: 180,
         child: _buildLineChart(dataMap, lineColor),
       ),
     );
@@ -841,18 +885,11 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
   }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -862,10 +899,10 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
             children: [
               Text(
                 title,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
               ),
               Container(
-                height: 36,
+                height: 32,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -889,9 +926,9 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
           SizedBox(
-            height: 220,
+            height: 180,
             child: _buildLineChart(dataMap, lineColor),
           ),
         ],
@@ -1004,18 +1041,11 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
   }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1023,16 +1053,16 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
           Row(
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 18, color: const Color(0xFF2563EB)),
-                const SizedBox(width: 8),
+                Icon(icon, size: 17, color: AppTheme.primaryBlue),
+                const SizedBox(width: 7),
               ],
               Text(
                 title,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
           child,
         ],
       ),
@@ -1043,9 +1073,7 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
     if (state.isAcquirersLoading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 60),
-        child: Center(
-          child: CircularProgressIndicator(color: Color(0xFF2563EB)),
-        ),
+        child: CustomLoader(size: 64),
       );
     }
 
@@ -1071,19 +1099,12 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
       children: list.map((DeviceAssociatedAcquirerModel item) {
         return Container(
           width: double.infinity,
-          margin: const EdgeInsets.only(bottom: 16),
-          padding: const EdgeInsets.all(20),
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: const Color(0xFFE2E8F0)),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1091,28 +1112,33 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    item.ppName.isNotEmpty ? item.ppName : 'Acquirer',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                  Expanded(
+                    child: Text(
+                      item.ppName.isNotEmpty ? item.ppName : 'Acquirer',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: const Color(0xFFECFDF5),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: const Color(0xFFA7F3D0)),
                     ),
                     child: Text(
                       item.status == 'A' ? 'ACTIVE' : (item.status.isNotEmpty ? item.status : 'ACTIVE'),
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF059669)),
+                      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF059669)),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               Text('Protocol: ${item.serviceDataProtocol} • Auth: ${item.serviceAuthType}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-              const SizedBox(height: 4),
-              Text('${item.address}, ${item.city}, ${item.state}, ${item.country} - ${item.pinCode}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+              const SizedBox(height: 2),
+              Text('${item.address}, ${item.city}, ${item.state}, ${item.country} - ${item.pinCode}', style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
             ],
           ),
         );
@@ -1124,9 +1150,7 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
     if (state.isHeartBeatLoading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 60),
-        child: Center(
-          child: CircularProgressIndicator(color: Color(0xFF2563EB)),
-        ),
+        child: CustomLoader(size: 64),
       );
     }
 
@@ -1154,64 +1178,57 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
   }
 
   Widget _buildHeartBeatCard(DeviceHeartBeatReportModel item) {
-    final sn = item.serialNumber.isNotEmpty ? item.serialNumber : widget.device.serialNumber;
-    final merchant = item.merchantName.isNotEmpty ? item.merchantName : (widget.device.merchantName.isNotEmpty ? widget.device.merchantName : 'Zudiocare');
-    final model = item.model.isNotEmpty ? item.model : (widget.device.modelName.isNotEmpty ? widget.device.modelName : 'A99');
+    final model = item.model.isNotEmpty
+        ? item.model
+        : (widget.device.modelName.isNotEmpty ? widget.device.modelName : 'A99');
     final store = item.storeName.isNotEmpty ? item.storeName : 'Hitechcitystore';
     final appVersion = item.appVersion.isNotEmpty ? item.appVersion : '1.0.5';
     final osVersion = item.osVersion.isNotEmpty ? item.osVersion : '12';
-    final dateStr = item.createdTs > 0 ? _formatTimestamp(item.createdTs) : widget.device.formattedCreatedDate.replaceAll('\n', ', ');
+    final dateStr = item.createdTs > 0
+        ? _formatTimestamp(item.createdTs)
+        : widget.device.formattedCreatedDate.replaceAll('\n', ', ');
 
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(18),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Top Header Row: Serial Number, Merchant Name & Active Green Pill Badge
           Row(
             children: [
-              Text(
-                sn,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+              const Icon(Icons.schedule_rounded, size: 14, color: Color(0xFF64748B)),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  '${DeviceDetailConstants.labelUpdated}: $dateStr',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF475569),
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Text(
-                merchant,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: const Color(0xFFE8F5E9),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  item.deviceStatus.isNotEmpty ? (item.deviceStatus == 'ACTIVE' ? 'Active' : item.deviceStatus) : 'Active',
+                  item.deviceStatus.isNotEmpty
+                      ? (item.deviceStatus == 'ACTIVE' ? 'Active' : item.deviceStatus)
+                      : 'Active',
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF2E7D32),
                   ),
@@ -1219,9 +1236,9 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
 
-          // 2. 2x2 Grid of Fields with Blue Icons directly beside text (No circle avatar background)
+          // 2. 2x2 Grid of Fields
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1231,19 +1248,23 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
                   children: [
                     const Icon(Icons.sort_by_alpha_rounded, size: 20, color: Color(0xFF2563EB)),
                     const SizedBox(width: 8),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          DeviceDetailConstants.labelAppVersion,
-                          style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          appVersion,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.bold),
-                        ),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            DeviceDetailConstants.labelAppVersion,
+                            style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            appVersion,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -1255,26 +1276,30 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
                   children: [
                     const Icon(Icons.storefront_rounded, size: 20, color: Color(0xFF2563EB)),
                     const SizedBox(width: 8),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          DeviceDetailConstants.labelStoreName,
-                          style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          store,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.bold),
-                        ),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            DeviceDetailConstants.labelStoreName,
+                            style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            store,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1285,19 +1310,23 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
                   children: [
                     const Icon(Icons.android_rounded, size: 20, color: Color(0xFF2563EB)),
                     const SizedBox(width: 8),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          DeviceDetailConstants.labelOsVersion,
-                          style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          osVersion,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.bold),
-                        ),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            DeviceDetailConstants.labelOsVersion,
+                            style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            osVersion,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -1309,28 +1338,32 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
                   children: [
                     const Icon(Icons.phone_android_rounded, size: 20, color: Color(0xFF2563EB)),
                     const SizedBox(width: 8),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          DeviceDetailConstants.labelModel,
-                          style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          model,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.bold),
-                        ),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            DeviceDetailConstants.labelModel,
+                            style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            model,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           const Divider(color: Color(0xFFF1F5F9), height: 1),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
 
           // 3. Stats Row (5 columns, NO background colors, NO circle avatars, standard text and icons)
           SingleChildScrollView(
@@ -1468,15 +1501,6 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          const Divider(color: Color(0xFFF1F5F9), height: 1),
-          const SizedBox(height: 10),
-
-          // 4. Footer Row: Updated timestamp
-          Text(
-            '${DeviceDetailConstants.labelUpdated}: $dateStr',
-            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
-          ),
         ],
       ),
     );
@@ -1485,10 +1509,8 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
   Widget _buildInstalledAppsTab(DeviceDetailLoaded state) {
     if (state.isHeartBeatLoading) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 60),
-        child: Center(
-          child: CircularProgressIndicator(color: Color(0xFF2563EB)),
-        ),
+        padding: EdgeInsets.symmetric(vertical: 48),
+        child: CustomLoader(size: 64),
       );
     }
 
@@ -1499,11 +1521,11 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
     if (appsList.isEmpty) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(40),
+        padding: const EdgeInsets.all(28),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFFE2E8F0)),
         ),
         child: const Text(
@@ -1519,63 +1541,53 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
   }
 
   Widget _buildInstalledAppCard(InstalledAppItemModel app) {
-    final isSystem = app.appType.toLowerCase().contains('system') || app.appName.toLowerCase().contains('cutout');
+    final isSystem = app.appType.toLowerCase().contains('system') ||
+        app.appName.toLowerCase().contains('cutout');
     final badgeText = isSystem ? 'System' : 'Manual';
+    final iconColor = isSystem ? const Color(0xFF16A34A) : AppTheme.primaryBlue;
+    final iconBgColor =
+        isSystem ? const Color(0xFFF0FDF4) : const Color(0xFFEFF6FF);
+    final iconBorderColor =
+        isSystem ? const Color(0xFFBBF7D0) : const Color(0xFFBFDBFE);
 
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(18),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header Row: App Icon, Title, Subtitle & Package, System Pill (Matching Image 2)
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 38,
+                height: 38,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
+                  color: iconBgColor,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: iconBorderColor),
                 ),
-                child: const Icon(Icons.settings_rounded, size: 24, color: Color(0xFF475569)),
+                child: Icon(Icons.android_rounded, size: 22, color: iconColor),
               ),
-              const SizedBox(width: 14),
-
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       app.appName.isNotEmpty ? app.appName : 'App',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 15,
+                        fontSize: 14,
                         fontWeight: FontWeight.bold,
                         color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      app.appName,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF334155),
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1584,44 +1596,41 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0xFF94A3B8),
+                        fontSize: 11.5,
+                        color: Color(0xFF64748B),
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: isSystem ? const Color(0xFFEFF6FF) : const Color(0xFFEFF6FF),
+                  color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: Text(
                   badgeText,
-                  style: TextStyle(
-                    fontSize: 11,
+                  style: const TextStyle(
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w600,
-                    color: isSystem ? const Color(0xFF2563EB) : const Color(0xFF2563EB),
+                    color: Color(0xFF475569),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          const Divider(color: Color(0xFFF1F5F9), height: 1),
-          const SizedBox(height: 12),
-
-          // Bottom Info Row: Size | Ver | Built | Date (Matching Image 2)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          const Divider(color: Color(0xFFF1F5F9), height: 14),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
             children: [
-              Text('Size: ${app.appSize}', style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w500)),
-              Text('Ver: ${app.appVersion}', style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w500)),
-              Text('Built: ${app.buildNumber.isNotEmpty ? app.buildNumber : '1'}', style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w500)),
-              Text('Date: ${app.installedDate.isNotEmpty ? app.installedDate.split(' ').first : '01/01/2009'}', style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w500)),
+              Text('Size: ${app.appSize}', style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569), fontWeight: FontWeight.w500)),
+              Text('Ver: ${app.appVersion}', style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569), fontWeight: FontWeight.w500)),
+              Text('Built: ${app.buildNumber.isNotEmpty ? app.buildNumber : '1'}', style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569), fontWeight: FontWeight.w500)),
+              Text('Date: ${app.installedDate.isNotEmpty ? app.installedDate.split(' ').first : '01/01/2009'}', style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569), fontWeight: FontWeight.w500)),
             ],
           ),
         ],
@@ -1629,20 +1638,424 @@ class _DeviceDetailViewState extends State<DeviceDetailView> {
     );
   }
 
+  Widget _buildTransactionsTab(
+    BuildContext context,
+    DeviceDetailLoaded state,
+  ) {
+    final cubit = context.read<DeviceDetailCubit>();
+    const ranges = [
+      ('1h', '1H'),
+      ('24h', '24H'),
+      ('7d', '7D'),
+      ('30d', '30D'),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${state.transactionsTotalCount} Transaction${state.transactionsTotalCount == 1 ? '' : 's'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              for (final (value, label) in ranges) ...[
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: state.isTransactionsLoading
+                      ? null
+                      : () => cubit.fetchTransactions(
+                            serialNumber: widget.device.serialNumber,
+                            tid: widget.device.terminalId,
+                            range: value,
+                          ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: state.transactionsRange == value
+                          ? AppTheme.primaryBlue
+                          : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: state.transactionsRange == value
+                            ? AppTheme.primaryBlue
+                            : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: state.transactionsRange == value
+                            ? Colors.white
+                            : const Color(0xFF475569),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: state.isTransactionsLoading
+                    ? null
+                    : () => cubit.fetchTransactions(
+                          serialNumber: widget.device.serialNumber,
+                          tid: widget.device.terminalId,
+                        ),
+                child: Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: const Icon(
+                    Icons.refresh_rounded,
+                    size: 16,
+                    color: AppTheme.primaryBlue,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (state.isTransactionsLoading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 48),
+            child: CustomLoader(size: 64),
+          )
+        else if (state.transactionsError != null &&
+            state.transactionsList.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  state.transactionsError!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: Color(0xFFEF4444),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () => cubit.fetchTransactions(
+                    serialNumber: widget.device.serialNumber,
+                    tid: widget.device.terminalId,
+                  ),
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('Retry'),
+                ),
+              ],
+            ),
+          )
+        else if (state.transactionsList.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(28),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: const Text(
+              DeviceDetailConstants.noTransactionsData,
+              style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+            ),
+          )
+        else ...[
+          ...state.transactionsList.map(
+            (txn) => _DeviceTransactionCard(txn: txn),
+          ),
+          if (state.transactionsList.length < state.transactionsTotalCount)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Center(
+                child: state.isTransactionsLoadingMore
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: CustomDualRingLoader(size: 32),
+                      )
+                    : OutlinedButton(
+                        onPressed: () => cubit.fetchTransactions(
+                          serialNumber: widget.device.serialNumber,
+                          tid: widget.device.terminalId,
+                          loadMore: true,
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.primaryBlue,
+                          side: const BorderSide(color: Color(0xFFBFDBFE)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text(
+                          DeviceDetailConstants.labelLoadMore,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildTabPlaceholder(int tabIndex) {
     final names = ['Overview', 'Acquirer', 'Transactions', 'HeartBeat', 'Installed Apps'];
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(48),
+      padding: const EdgeInsets.all(28),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Text(
         'No data available for ${names[tabIndex]}',
-        style: const TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+        style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+      ),
+    );
+  }
+}
+
+class _DeviceTransactionCard extends StatelessWidget {
+  final DeviceTransactionItemModel txn;
+
+  const _DeviceTransactionCard({required this.txn});
+
+  @override
+  Widget build(BuildContext context) {
+    final isApproved = txn.isApproved;
+    final statusColor =
+        isApproved ? const Color(0xFF16A34A) : const Color(0xFFEF4444);
+    final statusBg =
+        isApproved ? const Color(0xFFF0FDF4) : const Color(0xFFFEF2F2);
+    final statusBorder =
+        isApproved ? const Color(0xFFBBF7D0) : const Color(0xFFFECACA);
+
+    final details = <(String, String)>[
+      if (txn.ppTxnRrn.isNotEmpty)
+        (DeviceDetailConstants.labelRrn, txn.ppTxnRrn),
+      if (txn.stanNo.isNotEmpty)
+        (DeviceDetailConstants.labelStan, txn.stanNo),
+      if (txn.ppAuthCode.isNotEmpty)
+        (DeviceDetailConstants.labelAuthCode, txn.ppAuthCode),
+      if (txn.invoiceNumber.isNotEmpty)
+        (DeviceDetailConstants.labelInvoice, txn.invoiceNumber),
+      if (txn.accLast4.isNotEmpty)
+        (DeviceDetailConstants.labelCard, txn.maskedCard),
+      if (txn.ppResponseCode.isNotEmpty)
+        (DeviceDetailConstants.labelRespCode, txn.ppResponseCode),
+    ];
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                ),
+                child: Text(
+                  txn.transType.isNotEmpty ? txn.transType : 'TXN',
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.primaryBlue,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  txn.formattedDate,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                txn.txnAmount.toStringAsFixed(2),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: statusBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: statusBorder),
+                ),
+                child: Text(
+                  txn.transactionStatus.isNotEmpty
+                      ? txn.transactionStatus
+                      : '-',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: statusColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (details.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Wrap(
+                spacing: 14,
+                runSpacing: 6,
+                children: details.map((entry) {
+                  return RichText(
+                    text: TextSpan(
+                      style: const TextStyle(fontSize: 11),
+                      children: [
+                        TextSpan(
+                          text: '${entry.$1}: ',
+                          style: const TextStyle(
+                            color: Color(0xFF64748B),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        TextSpan(
+                          text: entry.$2,
+                          style: const TextStyle(
+                            color: Color(0xFF0F172A),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _OnlineStatusBadge extends StatelessWidget {
+  final String onlineStatus;
+  final bool isLoading;
+
+  const _OnlineStatusBadge({
+    required this.onlineStatus,
+    this.isLoading = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = onlineStatus.trim().toUpperCase();
+    if (isLoading && normalized.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final isOnline = normalized == 'ONLINE' || normalized == 'CONNECTED';
+    final badgeLabel = isOnline
+        ? DeviceDetailConstants.onlineBadge
+        : DeviceDetailConstants.offlineBadge;
+    final bgColor =
+        isOnline ? const Color(0xFFF0FDF4) : const Color(0xFFFEF2F2);
+    final borderColor =
+        isOnline ? const Color(0xFFBBF7D0) : const Color(0xFFFECACA);
+    final fgColor =
+        isOnline ? const Color(0xFF16A34A) : const Color(0xFFEF4444);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 5,
+            height: 5,
+            decoration: BoxDecoration(
+              color: fgColor,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            badgeLabel,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.bold,
+              color: fgColor,
+            ),
+          ),
+        ],
       ),
     );
   }

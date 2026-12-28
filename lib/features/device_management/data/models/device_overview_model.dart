@@ -23,6 +23,7 @@ class DeviceOverviewModel {
   final String appFailureInfo;
   final String appVersion;
   final String appReleaseInfo;
+  final String onlineStatus;
   final Map<String, double> activityGraph;
   final Map<String, double> trafficGraph;
   final Map<String, double> signalGraph;
@@ -53,6 +54,7 @@ class DeviceOverviewModel {
     this.appFailureInfo = 'No Failure',
     this.appVersion = '',
     this.appReleaseInfo = '',
+    this.onlineStatus = '',
     this.activityGraph = const {},
     this.trafficGraph = const {},
     this.signalGraph = const {},
@@ -106,11 +108,17 @@ class DeviceOverviewModel {
       appFailureInfo: data['appFailureInfo']?.toString() ?? 'No Failure',
       appVersion: data['appVersion']?.toString() ?? '',
       appReleaseInfo: data['appReleaseInfo']?.toString() ?? '',
+      onlineStatus: data['onlineStatus']?.toString() ?? '',
       activityGraph: parseGraphMap(data['activityGraph']),
       trafficGraph: parseGraphMap(data['trafficGraph']),
       signalGraph: parseGraphMap(data['signalGraph']),
       installedAppsList: parseAppsList(data['installedAppsList']),
     );
+  }
+
+  bool get isOnline {
+    final normalized = onlineStatus.trim().toUpperCase();
+    return normalized == 'ONLINE' || normalized == 'CONNECTED';
   }
 }
 

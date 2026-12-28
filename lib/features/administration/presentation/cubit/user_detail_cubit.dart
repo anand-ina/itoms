@@ -50,7 +50,7 @@ class UserDetailCubit extends Cubit<UserDetailState> {
     if (currentState is UserDetailLoaded && currentState.selectedRoleIds.isNotEmpty) {
       emit(currentState.copyWith(isActionLoading: true));
 
-      final rolesToUnassign = currentState.allClientRoles
+      final rolesToUnassign = currentState.userRoles
           .where((r) => currentState.selectedRoleIds.contains(r.id))
           .map((r) => {'id': r.id, 'name': r.name})
           .toList();

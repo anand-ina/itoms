@@ -52,6 +52,67 @@ class ModelManagementRepository implements IModelManagementRepository {
     }
   }
 
+  Future<FormData> _buildModelFormData({
+    required Map<String, dynamic> jsonPayload,
+    String? filePath,
+    Uint8List? fileBytes,
+    String? fileName,
+    bool includeNullLogoWhenMissing = false,
+  }) async {
+    final formData = FormData();
+    formData.files.add(
+      MapEntry(
+        'data',
+        MultipartFile.fromString(
+          jsonEncode(jsonPayload),
+          filename: 'blob',
+          contentType: DioMediaType('application', 'json'),
+        ),
+      ),
+    );
+
+    final resolvedName = (fileName != null && fileName.isNotEmpty)
+        ? fileName
+        : 'logo.png';
+    final mediaType = _imageMediaType(resolvedName);
+
+    if (fileBytes != null) {
+      formData.files.add(
+        MapEntry(
+          'modelLogo',
+          MultipartFile.fromBytes(
+            fileBytes,
+            filename: resolvedName,
+            contentType: mediaType,
+          ),
+        ),
+      );
+    } else if (filePath != null && filePath.isNotEmpty) {
+      formData.files.add(
+        MapEntry(
+          'modelLogo',
+          await MultipartFile.fromFile(
+            filePath,
+            filename: resolvedName,
+            contentType: mediaType,
+          ),
+        ),
+      );
+    } else if (includeNullLogoWhenMissing) {
+      formData.fields.add(const MapEntry('modelLogo', 'null'));
+    }
+
+    return formData;
+  }
+
+  DioMediaType _imageMediaType(String fileName) {
+    final lower = fileName.toLowerCase();
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
+      return DioMediaType('image', 'jpeg');
+    }
+    return DioMediaType('image', 'png');
+  }
+
   @override
   Future<ModelActionResponseModel> addModel({
     required String name,
@@ -73,39 +134,12 @@ class ModelManagementRepository implements IModelManagementRepository {
         'eventSubType': 'CREATE',
       };
 
-      final formData = FormData();
-      formData.files.add(
-        MapEntry(
-          'data',
-          MultipartFile.fromString(
-            jsonEncode(jsonPayload),
-            filename: 'blob',
-            contentType: DioMediaType('application', 'json'),
-          ),
-        ),
+      final formData = await _buildModelFormData(
+        jsonPayload: jsonPayload,
+        filePath: filePath,
+        fileBytes: fileBytes,
+        fileName: fileName,
       );
-
-      if (fileBytes != null) {
-        formData.files.add(
-          MapEntry(
-            'modelLogo',
-            MultipartFile.fromBytes(
-              fileBytes,
-              filename: fileName ?? 'logo.png',
-            ),
-          ),
-        );
-      } else if (filePath != null && filePath.isNotEmpty) {
-        formData.files.add(
-          MapEntry(
-            'modelLogo',
-            await MultipartFile.fromFile(
-              filePath,
-              filename: fileName,
-            ),
-          ),
-        );
-      }
 
       final response = await _apiClient.post(
         ApiConstants.addModelUrl,
@@ -137,58 +171,28 @@ class ModelManagementRepository implements IModelManagementRepository {
   Future<ModelActionResponseModel> updateModel({
     required String id,
     required String name,
-    required String oem,
     required String description,
     String? filePath,
     Uint8List? fileBytes,
     String? fileName,
   }) async {
     try {
-      final jsonPayload = {
+      final jsonPayload = <String, dynamic>{
         ..._contextPayload,
+        'description': description,
+        'name': name,
         'gtmsCommonRequest': {'id': id},
-        'modelInfo': {
-          'name': name,
-          'description': description,
-          'oem': oem,
-        },
         'eventType': 'MODEL',
         'eventSubType': 'UPDATE',
       };
 
-      final formData = FormData();
-      formData.files.add(
-        MapEntry(
-          'data',
-          MultipartFile.fromString(
-            jsonEncode(jsonPayload),
-            filename: 'blob',
-            contentType: DioMediaType('application', 'json'),
-          ),
-        ),
+      final formData = await _buildModelFormData(
+        jsonPayload: jsonPayload,
+        filePath: filePath,
+        fileBytes: fileBytes,
+        fileName: fileName,
+        includeNullLogoWhenMissing: true,
       );
-
-      if (fileBytes != null) {
-        formData.files.add(
-          MapEntry(
-            'modelLogo',
-            MultipartFile.fromBytes(
-              fileBytes,
-              filename: fileName ?? 'logo.png',
-            ),
-          ),
-        );
-      } else if (filePath != null && filePath.isNotEmpty) {
-        formData.files.add(
-          MapEntry(
-            'modelLogo',
-            await MultipartFile.fromFile(
-              filePath,
-              filename: fileName,
-            ),
-          ),
-        );
-      }
 
       final response = await _apiClient.post(
         ApiConstants.updateModelUrl,

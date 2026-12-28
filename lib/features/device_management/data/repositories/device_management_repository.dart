@@ -148,55 +148,79 @@ class DeviceManagementRepository implements IDeviceManagementRepository {
     }
   }
 
-  @override
-  Future<bool> addDevice(Map<String, dynamic> deviceInfo) async {
+  Future<({bool success, String message})> _submitDeviceMutation(
+    String url,
+    Map<String, dynamic> payload, {
+    required String defaultSuccessMessage,
+    required String defaultErrorMessage,
+  }) async {
     try {
-      final payload = {
-        ..._contextPayload,
-        'deviceInfo': deviceInfo,
-        'eventType': 'DEVICE',
-        'eventSubType': 'CREATE',
-      };
+      final response = await _apiClient.post(url, data: payload);
 
-      final response = await _apiClient.post(
-        ApiConstants.addDeviceUrl,
-        data: payload,
-      );
-
-      if (response.statusCode == 200 && response.data != null) {
-        final code = response.data['apiOutContext']?['code']?.toString();
-        return code == '0000' || code == '200';
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        final data = response.data as Map<String, dynamic>;
+        final out = data['apiOutContext'] as Map<String, dynamic>? ?? {};
+        final code = out['code']?.toString() ?? '';
+        final message = out['message']?.toString() ?? '';
+        final isOk = code == '0000' ||
+            code == '200' ||
+            out['status']?.toString().toUpperCase() == 'SUCCESS';
+        return (
+          success: isOk,
+          message: message.isNotEmpty
+              ? message
+              : (isOk ? defaultSuccessMessage : defaultErrorMessage),
+        );
       }
-      return false;
-    } catch (_) {
-      return false;
+      return (success: false, message: defaultErrorMessage);
+    } on AppException catch (e) {
+      return (success: false, message: e.message);
+    } catch (e) {
+      return (
+        success: false,
+        message: e.toString().replaceAll('Exception: ', ''),
+      );
     }
   }
 
   @override
-  Future<bool> updateDevice(String id, Map<String, dynamic> deviceInfo) async {
-    try {
-      final payload = {
-        ..._contextPayload,
-        'gtmsCommonRequest': {'id': id},
-        'deviceInfo': deviceInfo,
-        'eventType': 'DEVICE',
-        'eventSubType': 'UPDATE',
-      };
+  Future<({bool success, String message})> addDevice(
+    Map<String, dynamic> deviceInfo,
+  ) {
+    final payload = {
+      ..._contextPayload,
+      'deviceInfo': deviceInfo,
+      'eventType': 'DEVICE',
+      'eventSubType': 'CREATE',
+    };
 
-      final response = await _apiClient.post(
-        ApiConstants.updateDeviceUrl,
-        data: payload,
-      );
+    return _submitDeviceMutation(
+      ApiConstants.addDeviceUrl,
+      payload,
+      defaultSuccessMessage: 'Device is added Successfully',
+      defaultErrorMessage: 'Failed to add device',
+    );
+  }
 
-      if (response.statusCode == 200 && response.data != null) {
-        final code = response.data['apiOutContext']?['code']?.toString();
-        return code == '0000' || code == '200';
-      }
-      return false;
-    } catch (_) {
-      return false;
-    }
+  @override
+  Future<({bool success, String message})> updateDevice(
+    String id,
+    Map<String, dynamic> deviceInfo,
+  ) {
+    final payload = {
+      ..._contextPayload,
+      'gtmsCommonRequest': {'id': id},
+      'deviceInfo': deviceInfo,
+      'eventType': 'DEVICE',
+      'eventSubType': 'UPDATE',
+    };
+
+    return _submitDeviceMutation(
+      ApiConstants.updateDeviceUrl,
+      payload,
+      defaultSuccessMessage: 'Device details updated successfully',
+      defaultErrorMessage: 'Failed to update device',
+    );
   }
 
   @override

@@ -151,7 +151,6 @@ class ModelManagementCubit extends Cubit<ModelManagementState> {
   Future<ModelActionResponseModel> updateModelRecord({
     required String id,
     required String name,
-    required String oem,
     required String description,
     String? filePath,
     Uint8List? fileBytes,
@@ -160,7 +159,6 @@ class ModelManagementCubit extends Cubit<ModelManagementState> {
     final response = await repository.updateModel(
       id: id,
       name: name,
-      oem: oem,
       description: description,
       filePath: filePath,
       fileBytes: fileBytes,

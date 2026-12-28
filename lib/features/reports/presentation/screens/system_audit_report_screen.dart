@@ -237,11 +237,7 @@ class _SystemAuditReportViewState extends State<_SystemAuditReportView> {
     showDialog(
       context: parentContext,
       barrierDismissible: false,
-      builder: (_) => const Center(
-        child: CircularProgressIndicator(
-          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
-        ),
-      ),
+      builder: (_) => const CustomLoader(size: 72),
     );
 
     final logs = await parentContext.read<SystemAuditReportCubit>().fetchAuditReport(device.id);
@@ -576,12 +572,7 @@ class _SystemAuditReportViewState extends State<_SystemAuditReportView> {
                     if (index == state.displayedDevices.length) {
                       return const Padding(
                         padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
-                          ),
-                        ),
+                        child: Center(child: CustomDualRingLoader(size: 36)),
                       );
                     }
 

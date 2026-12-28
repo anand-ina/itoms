@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../app/routes/app_routes.dart';
+import '../../../../app/theme/app_theme.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/widgets/custom_loader.dart';
 import '../../../../shared_widgets/main_layout.dart';
@@ -59,11 +60,17 @@ class _UserManagementViewState extends State<_UserManagementView> {
 
 
   void _showAddNewUserDialog(BuildContext parentContext) {
-    showDialog(
+    showModalBottomSheet<void>(
       context: parentContext,
-      builder: (dialogContext) {
-        return _AddNewUserDialogContent(parentContext: parentContext);
-      },
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 340),
+        reverseDuration: Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      ),
+      builder: (_) => _AddNewUserDialogContent(parentContext: parentContext),
     );
   }
 
@@ -161,6 +168,8 @@ class _UserManagementViewState extends State<_UserManagementView> {
     showModalBottomSheet(
       context: parentContext,
       backgroundColor: Colors.white,
+      isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -173,8 +182,10 @@ class _UserManagementViewState extends State<_UserManagementView> {
                   ? cubit.state as UserManagementLoaded
                   : state;
 
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              return SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -242,8 +253,9 @@ class _UserManagementViewState extends State<_UserManagementView> {
                         setModalState(() {});
                       },
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                   ],
+                ),
                 ),
               );
             },
@@ -261,67 +273,70 @@ class _UserManagementViewState extends State<_UserManagementView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Breadcrumb & Page Title matching mockup
+          // Compact Breadcrumb Header
           const Text(
-            'Administration',
+            UserManagementConstants.pageTitle,
             style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF1E293B),
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+              letterSpacing: -0.3,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Row(
             children: const [
               Text(
-                'Administration',
+                UserManagementConstants.pageTitle,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 12,
                   color: Color(0xFF64748B),
                   fontWeight: FontWeight.w500,
                 ),
               ),
-              SizedBox(width: 6),
-              Icon(Icons.chevron_right, size: 16, color: Color(0xFF94A3B8)),
-              SizedBox(width: 6),
+              SizedBox(width: 4),
+              Icon(Icons.chevron_right, size: 14, color: Color(0xFF94A3B8)),
+              SizedBox(width: 4),
               Text(
                 'User Management',
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 12,
                   color: Color(0xFF1E293B),
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 10),
 
-          // Search Bar with Filter Icon Button
+          // Compact Search Bar with Filter Icon
           BlocBuilder<UserManagementCubit, UserManagementState>(
             builder: (context, state) {
               return Container(
-                height: 48,
+                height: 44,
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
                   children: [
-                    const Icon(Icons.search, size: 20, color: Color(0xFF64748B)),
-                    const SizedBox(width: 10),
+                    const Icon(Icons.search, size: 18, color: Color(0xFF64748B)),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: TextField(
-
                         controller: _searchController,
                         onChanged: (val) {
                           context.read<UserManagementCubit>().searchUsers(val);
                         },
                         decoration: const InputDecoration(
-
-                          hintText: 'Search by name...',
+                          hintText: UserManagementConstants.searchHint,
                           hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                          filled: false,
+                          fillColor: Colors.transparent,
+                          hoverColor: Colors.transparent,
+                          focusColor: Colors.transparent,
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
                           focusedBorder: InputBorder.none,
@@ -332,7 +347,8 @@ class _UserManagementViewState extends State<_UserManagementView> {
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.tune_rounded, size: 20, color: Color(0xFF2563EB)),
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.tune_rounded, size: 18, color: AppTheme.primaryBlue),
                       onPressed: () {
                         if (state is UserManagementLoaded) {
                           _showVisibleColumnsDialog(context, state);
@@ -344,72 +360,53 @@ class _UserManagementViewState extends State<_UserManagementView> {
               );
             },
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
 
-          // Action Cards (Upload & Add User) matching mockup
+          // Compact Action Bar
           Row(
             children: [
               Expanded(
-                child: Container(
-                  height: 90,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                child: OutlinedButton.icon(
+                  onPressed: () => _showUploadUsersDialog(context),
+                  icon: const Icon(Icons.cloud_upload_outlined, size: 17),
+                  label: const Text(
+                    'Upload',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                   ),
-                  child: InkWell(
-                    onTap: () => _showUploadUsersDialog(context),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
-                        Icon(Icons.cloud_upload_outlined, size: 26, color: Color(0xFF2563EB)),
-                        SizedBox(height: 8),
-                        Text(
-                          'Upload',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF2563EB),
-                          ),
-                        ),
-                      ],
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.primaryBlue,
+                    backgroundColor: Colors.white,
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    minimumSize: const Size.fromHeight(40),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 10),
               Expanded(
-                child: Container(
-                  height: 90,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF2563EB),
-                    borderRadius: BorderRadius.circular(16),
+                child: ElevatedButton.icon(
+                  onPressed: () => _showAddNewUserDialog(context),
+                  icon: const Icon(Icons.person_add_outlined, size: 17),
+                  label: const Text(
+                    UserManagementConstants.addUserBtn,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                   ),
-                  child: InkWell(
-                    onTap: () => _showAddNewUserDialog(context),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
-                        Icon(Icons.person_add_outlined, size: 26, color: Colors.white),
-                        SizedBox(height: 8),
-                        Text(
-                          'Add User',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryBlue,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    minimumSize: const Size.fromHeight(40),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 10),
 
           // User Cards List & Infinite Scroll
           BlocBuilder<UserManagementCubit, UserManagementState>(
@@ -458,17 +455,12 @@ class _UserManagementViewState extends State<_UserManagementView> {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: state.displayedUsers.length + (state.isLoadingMore ? 1 : 0),
-                  separatorBuilder: (context, index) => const SizedBox(height: 4),
+                  separatorBuilder: (context, index) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     if (index == state.displayedUsers.length) {
                       return const Padding(
                         padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
-                          ),
-                        ),
+                        child: Center(child: CustomDualRingLoader(size: 36)),
                       );
                     }
 
@@ -539,7 +531,6 @@ class _AddNewUserDialogContentState extends State<_AddNewUserDialogContent> {
   }
 
   void _dismissKeyboardAndPop() {
-    FocusScope.of(context).unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).pop();
   }
@@ -548,12 +539,13 @@ class _AddNewUserDialogContentState extends State<_AddNewUserDialogContent> {
     return InputDecoration(
       labelText: label,
       hintText: hintText,
+      isDense: true,
       prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 18, color: const Color(0xFF64748B)) : null,
       labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12, fontWeight: FontWeight.w500),
       hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
       filled: true,
       fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: Color(0xFFE2E8F0), width: 1),
@@ -564,7 +556,7 @@ class _AddNewUserDialogContentState extends State<_AddNewUserDialogContent> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+        borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -579,88 +571,103 @@ class _AddNewUserDialogContentState extends State<_AddNewUserDialogContent> {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.88;
+
     return PopScope(
       onPopInvokedWithResult: (didPop, result) {
-        FocusScope.of(context).unfocus();
         FocusManager.instance.primaryFocus?.unfocus();
       },
-      child: Dialog(
-        backgroundColor: const Color(0xFFF8FAFC),
-        surfaceTintColor: const Color(0xFFF8FAFC),
-        elevation: 12,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 520),
-          padding: const EdgeInsets.all(24),
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Form(
-              key: _formKey,
-              autovalidateMode: AutovalidateMode.disabled,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Header with Icon Badge
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0.96, end: 1.0),
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          builder: (context, scale, sheetChild) {
+            return Transform.scale(
+              scale: scale,
+              alignment: Alignment.bottomCenter,
+              child: sheetChild,
+            );
+          },
+          child: Container(
+            constraints: BoxConstraints(maxWidth: 560, maxHeight: maxSheetHeight),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+                physics: const BouncingScrollPhysics(),
+                child: Form(
+                  key: _formKey,
+                  autovalidateMode: AutovalidateMode.disabled,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFCBD5E1),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF2563EB).withValues(alpha: 0.1),
+                              color: AppTheme.primaryBlue.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: const Icon(
                               Icons.person_add_rounded,
-                              color: Color(0xFF2563EB),
-                              size: 22,
+                              color: AppTheme.primaryBlue,
+                              size: 20,
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
-                              Text(
-                                'Add New User',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.3,
-                                  color: Color(0xFF0F172A),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  UserManagementConstants.addNewUserTitle,
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.3,
+                                    color: Color(0xFF0F172A),
+                                  ),
                                 ),
-                              ),
-                              SizedBox(height: 2),
-                              Text(
-                                'Enter user details to grant\n system access',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
+                                SizedBox(height: 2),
+                                Text(
+                                  UserManagementConstants.addUserSubtitle,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF64748B),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
+                            icon: const Icon(Icons.close, size: 20, color: Color(0xFF64748B)),
                           ),
                         ],
                       ),
-                      IconButton(
-                        onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
-                        icon: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.close, size: 18, color: Color(0xFF64748B)),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  const Divider(color: Color(0xFFE2E8F0), height: 1),
-                  const SizedBox(height: 20),
+                      const Divider(color: Color(0xFFE2E8F0), height: 22),
 
                   // First Name & Last Name Inputs
                   Row(
@@ -824,7 +831,7 @@ class _AddNewUserDialogContentState extends State<_AddNewUserDialogContent> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 18),
 
                   // Action Buttons (Cancel & Submit)
                   Row(
@@ -836,92 +843,84 @@ class _AddNewUserDialogContentState extends State<_AddNewUserDialogContent> {
                           foregroundColor: const Color(0xFF475569),
                           side: const BorderSide(color: Color(0xFFCBD5E1)),
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 14),
+                              horizontal: 18, vertical: 11),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                         child: const Text(
-                          'Cancel',
+                          UserManagementConstants.btnCancel,
                           style: TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w600),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       ElevatedButton(
                         onPressed: _isSubmitting
                             ? null
                             : () async {
                                 if (!_formKey.currentState!.validate()) return;
+                                final messenger =
+                                    ScaffoldMessenger.of(widget.parentContext);
+                                final cubit = widget.parentContext
+                                    .read<UserManagementCubit>();
                                 setState(() => _isSubmitting = true);
 
-                                final success = await widget.parentContext
-                                    .read<UserManagementCubit>()
-                                    .createNewUser(
-                                      username: _usernameCtrl.text.trim(),
-                                      email: _emailCtrl.text.trim(),
-                                      firstName: _firstNameCtrl.text.trim(),
-                                      lastName: _lastNameCtrl.text.trim(),
-                                      userType: _selectedUserType,
-                                    );
+                                final success = await cubit.createNewUser(
+                                  username: _usernameCtrl.text.trim(),
+                                  email: _emailCtrl.text.trim(),
+                                  firstName: _firstNameCtrl.text.trim(),
+                                  lastName: _lastNameCtrl.text.trim(),
+                                  userType: _selectedUserType,
+                                );
 
-                                if (context.mounted) {
-                                  _dismissKeyboardAndPop();
-                                  ScaffoldMessenger.of(widget.parentContext)
-                                      .showSnackBar(
-                                    SnackBar(
-                                      content: Row(
-                                        children: [
-                                          Icon(
-                                            success
-                                                ? Icons.check_circle_rounded
-                                                : Icons.error_outline_rounded,
-                                            color: Colors.white,
-                                            size: 20,
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Text(
-                                            success
-                                                ? 'User Created Successfully'
-                                                : 'Failed to create user',
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.w600),
-                                          ),
-                                        ],
-                                      ),
-                                      backgroundColor: success
-                                          ? const Color(0xFF10B981)
-                                          : const Color(0xFFEF4444),
-                                      behavior: SnackBarBehavior.floating,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(10),
-                                      ),
+                                if (!mounted) return;
+                                _dismissKeyboardAndPop();
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Row(
+                                      children: [
+                                        Icon(
+                                          success
+                                              ? Icons.check_circle_rounded
+                                              : Icons.error_outline_rounded,
+                                          color: Colors.white,
+                                          size: 20,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Text(
+                                          success
+                                              ? 'User Created Successfully'
+                                              : 'Failed to create user',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                      ],
                                     ),
-                                  );
-                                }
+                                    backgroundColor: success
+                                        ? const Color(0xFF10B981)
+                                        : const Color(0xFFEF4444),
+                                    behavior: SnackBarBehavior.floating,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                );
                               },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2563EB),
+                          backgroundColor: AppTheme.primaryBlue,
                           foregroundColor: Colors.white,
-                          elevation: 2,
-                          shadowColor:
-                              const Color(0xFF2563EB).withValues(alpha: 0.3),
+                          elevation: 0,
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 24, vertical: 14),
+                              horizontal: 20, vertical: 11),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                         child: _isSubmitting
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  valueColor:
-                                      AlwaysStoppedAnimation<Color>(Colors.white),
-                                ),
+                            ? const CustomDualRingLoader(
+                                size: 20,
+                                onDarkBackground: true,
                               )
                             : const Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -929,7 +928,7 @@ class _AddNewUserDialogContentState extends State<_AddNewUserDialogContent> {
                                   Icon(Icons.add_rounded, size: 18),
                                   SizedBox(width: 6),
                                   Text(
-                                    'Create User',
+                                    UserManagementConstants.btnCreateUser,
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w700,
@@ -945,6 +944,8 @@ class _AddNewUserDialogContentState extends State<_AddNewUserDialogContent> {
             ),
           ),
         ),
+        ),
+      ),
       ),
     );
   }
@@ -1036,44 +1037,42 @@ class _AnimatedUserCardState extends State<_AnimatedUserCard> with SingleTickerP
       child: SlideTransition(
         position: _slideAnimation,
         child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: isEnabled ? const Color(0xFFE2E8F0) : const Color(0xFFCBD5E1).withValues(alpha: 0.6),
-              width: 1,
+              color: isEnabled
+                  ? const Color(0xFFE2E8F0)
+                  : const Color(0xFFCBD5E1).withValues(alpha: 0.7),
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
+                color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
               ),
             ],
           ),
           child: Material(
             color: Colors.transparent,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(12),
             child: InkWell(
               onTap: widget.onTap,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(12),
               splashColor: avatarColors.first.withValues(alpha: 0.08),
               highlightColor: avatarColors.first.withValues(alpha: 0.03),
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Main Top Row: Avatar, Username, Email, Status & Toggle Switch
                     Row(
                       children: [
-                        // Avatar Badge with Active/Inactive Indicator Dot
                         Stack(
                           children: [
                             Container(
-                              width: 44,
-                              height: 44,
+                              width: 38,
+                              height: 38,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 gradient: LinearGradient(
@@ -1081,22 +1080,14 @@ class _AnimatedUserCardState extends State<_AnimatedUserCard> with SingleTickerP
                                   begin: Alignment.topLeft,
                                   end: Alignment.bottomRight,
                                 ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: avatarColors.first.withValues(alpha: 0.3),
-                                    blurRadius: 7,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ],
                               ),
                               child: Center(
                                 child: Text(
                                   initials,
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 14,
+                                    fontSize: 13,
                                     fontWeight: FontWeight.bold,
-                                    letterSpacing: 0.5,
                                   ),
                                 ),
                               ),
@@ -1105,18 +1096,18 @@ class _AnimatedUserCardState extends State<_AnimatedUserCard> with SingleTickerP
                               right: 0,
                               bottom: 0,
                               child: Container(
-                                width: 12,
-                                height: 12,
+                                width: 10,
+                                height: 10,
                                 decoration: BoxDecoration(
                                   color: isEnabled ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
                                   shape: BoxShape.circle,
-                                  border: Border.all(color: Colors.white, width: 2),
+                                  border: Border.all(color: Colors.white, width: 1.5),
                                 ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
 
                         // Username & Email
                         Expanded(
@@ -1127,20 +1118,21 @@ class _AnimatedUserCardState extends State<_AnimatedUserCard> with SingleTickerP
                                 Text(
                                   user.username.isNotEmpty ? user.username : '-',
                                   style: const TextStyle(
-                                    fontSize: 15,
+                                    fontSize: 14,
                                     fontWeight: FontWeight.w700,
                                     color: Color(0xFF0F172A),
                                     letterSpacing: -0.2,
                                   ),
+                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               if (state.showEmail && user.email.isNotEmpty) ...[
-                                const SizedBox(height: 3),
+                                const SizedBox(height: 2),
                                 Row(
                                   children: [
                                     const Icon(
                                       Icons.email_outlined,
-                                      size: 13,
+                                      size: 12,
                                       color: Color(0xFF64748B),
                                     ),
                                     const SizedBox(width: 4),
@@ -1148,10 +1140,10 @@ class _AnimatedUserCardState extends State<_AnimatedUserCard> with SingleTickerP
                                       child: Text(
                                         user.email,
                                         style: const TextStyle(
-                                          fontSize: 12,
+                                          fontSize: 11.5,
                                           color: Color(0xFF64748B),
-                                          fontWeight: FontWeight.w400,
                                         ),
+                                        maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
@@ -1168,35 +1160,42 @@ class _AnimatedUserCardState extends State<_AnimatedUserCard> with SingleTickerP
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                 decoration: BoxDecoration(
                                   color: isEnabled
-                                      ? const Color(0xFF10B981).withValues(alpha: 0.1)
-                                      : const Color(0xFF64748B).withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(20),
+                                      ? const Color(0xFFF0FDF4)
+                                      : const Color(0xFFF1F5F9),
+                                  border: Border.all(
+                                    color: isEnabled
+                                        ? const Color(0xFFBBF7D0)
+                                        : const Color(0xFFE2E8F0),
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
                                   isEnabled ? 'Active' : 'Inactive',
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
-                                    color: isEnabled ? const Color(0xFF059669) : const Color(0xFF64748B),
+                                    color: isEnabled ? const Color(0xFF15803D) : const Color(0xFF64748B),
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 2),
-                              Transform.scale(
-                                scale: 0.8,
-                                child: Switch(
-                                  value: isEnabled,
-                                  activeTrackColor: const Color(0xFF2563EB),
-                                  activeThumbColor: Colors.white,
-                                  onChanged: widget.onStatusToggle,
+                              SizedBox(
+                                height: 26,
+                                child: Transform.scale(
+                                  scale: 0.7,
+                                  child: Switch(
+                                    value: isEnabled,
+                                    activeTrackColor: AppTheme.primaryBlue,
+                                    activeThumbColor: Colors.white,
+                                    onChanged: widget.onStatusToggle,
+                                  ),
                                 ),
                               ),
                               const Icon(
                                 Icons.chevron_right_rounded,
-                                size: 20,
+                                size: 18,
                                 color: Color(0xFF94A3B8),
                               ),
                             ],
@@ -1204,15 +1203,15 @@ class _AnimatedUserCardState extends State<_AnimatedUserCard> with SingleTickerP
                       ],
                     ),
 
-                    // First Name & Last Name Bottom Details Box
+                    // First Name & Last Name Compact Inset Row
                     if (state.showFirstName || state.showLastName) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                         decoration: BoxDecoration(
                           color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFF1F5F9)),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
                         ),
                         child: Row(
                           children: [
@@ -1222,20 +1221,22 @@ class _AnimatedUserCardState extends State<_AnimatedUserCard> with SingleTickerP
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     const Text(
-                                      'FIRST NAME',
+                                      UserManagementConstants.firstNameHeader,
                                       style: TextStyle(
                                         fontSize: 9,
                                         fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.5,
+                                        letterSpacing: 0.4,
                                         color: Color(0xFF94A3B8),
                                       ),
                                     ),
-                                    const SizedBox(height: 3),
+                                    const SizedBox(height: 1),
                                     Text(
                                       user.firstName.isNotEmpty ? user.firstName : '-',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
                                         color: Color(0xFF1E293B),
                                       ),
                                     ),
@@ -1244,10 +1245,10 @@ class _AnimatedUserCardState extends State<_AnimatedUserCard> with SingleTickerP
                               ),
                             if (state.showFirstName && state.showLastName)
                               Container(
-                                height: 24,
+                                height: 22,
                                 width: 1,
                                 color: const Color(0xFFE2E8F0),
-                                margin: const EdgeInsets.symmetric(horizontal: 12),
+                                margin: const EdgeInsets.symmetric(horizontal: 10),
                               ),
                             if (state.showLastName)
                               Expanded(
@@ -1255,20 +1256,22 @@ class _AnimatedUserCardState extends State<_AnimatedUserCard> with SingleTickerP
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     const Text(
-                                      'LAST NAME',
+                                      UserManagementConstants.lastNameHeader,
                                       style: TextStyle(
                                         fontSize: 9,
                                         fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.5,
+                                        letterSpacing: 0.4,
                                         color: Color(0xFF94A3B8),
                                       ),
                                     ),
-                                    const SizedBox(height: 3),
+                                    const SizedBox(height: 1),
                                     Text(
                                       user.lastName.isNotEmpty ? user.lastName : '-',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
                                         color: Color(0xFF1E293B),
                                       ),
                                     ),

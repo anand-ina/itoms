@@ -524,12 +524,7 @@ class _AcquirersViewState extends State<_AcquirersView> {
                     if (index == state.displayedAcquirers.length) {
                       return const Padding(
                         padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
-                          ),
-                        ),
+                        child: Center(child: CustomDualRingLoader(size: 36)),
                       );
                     }
 
@@ -1028,13 +1023,9 @@ class _AddEditAcquirerDialogContentState extends State<_AddEditAcquirerDialogCon
                           ),
                         ),
                         child: _isSubmitting
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                                ),
+                            ? const CustomDualRingLoader(
+                                size: 20,
+                                onDarkBackground: true,
                               )
                             : Row(
                                 mainAxisSize: MainAxisSize.min,

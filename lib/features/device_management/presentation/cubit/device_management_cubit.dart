@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../data/models/device_action_responses_model.dart';
 import '../../data/models/device_item_model.dart';
+import '../../data/models/store_item_model.dart';
 import '../../domain/repositories/i_device_management_repository.dart';
 import 'device_management_state.dart';
 
@@ -115,6 +116,13 @@ class DeviceManagementCubit extends Cubit<DeviceManagementState> {
     emit(currentState.copyWith(selectedDeviceIds: newSelected));
   }
 
+  void clearSelection() {
+    if (state is! DeviceManagementLoaded) return;
+    final currentState = state as DeviceManagementLoaded;
+    if (currentState.selectedDeviceIds.isEmpty) return;
+    emit(currentState.copyWith(selectedDeviceIds: {}));
+  }
+
   void toggleColumnVisibility(String column) {
     if (state is! DeviceManagementLoaded) return;
     final currentState = state as DeviceManagementLoaded;
@@ -137,14 +145,17 @@ class DeviceManagementCubit extends Cubit<DeviceManagementState> {
     emit(currentState.copyWith(visibleColumns: newCols));
   }
 
-  Future<void> fetchStoresForMerchant(String merchantId) async {
-    if (state is! DeviceManagementLoaded) return;
-    final currentState = state as DeviceManagementLoaded;
-
+  Future<List<StoreItemModel>> fetchStoresForMerchant(String merchantId) async {
     try {
       final stores = await repository.fetchMerchantAssociatedStores(merchantId);
-      emit(currentState.copyWith(merchantStores: stores));
-    } catch (_) {}
+      if (state is DeviceManagementLoaded) {
+        final currentState = state as DeviceManagementLoaded;
+        emit(currentState.copyWith(merchantStores: stores));
+      }
+      return stores;
+    } catch (_) {
+      return [];
+    }
   }
 
   Future<bool> toggleDeviceBlockStatus(DeviceItemModel device, bool shouldBlock) async {
@@ -161,6 +172,9 @@ class DeviceManagementCubit extends Cubit<DeviceManagementState> {
   ) async {
     final res = await repository.bulkBlockOrUnblockDevices(serialNumbers, isBlock);
     if (res.isSuccess) {
+      if (state is DeviceManagementLoaded) {
+        emit((state as DeviceManagementLoaded).copyWith(selectedDeviceIds: {}));
+      }
       await fetchDevices();
     }
     return res;
@@ -191,20 +205,25 @@ class DeviceManagementCubit extends Cubit<DeviceManagementState> {
     return res;
   }
 
-  Future<bool> createDevice(Map<String, dynamic> deviceInfo) async {
-    final success = await repository.addDevice(deviceInfo);
-    if (success) {
+  Future<({bool success, String message})> createDevice(
+    Map<String, dynamic> deviceInfo,
+  ) async {
+    final res = await repository.addDevice(deviceInfo);
+    if (res.success) {
       await fetchDevices();
     }
-    return success;
+    return res;
   }
 
-  Future<bool> updateDeviceDetails(String id, Map<String, dynamic> deviceInfo) async {
-    final success = await repository.updateDevice(id, deviceInfo);
-    if (success) {
+  Future<({bool success, String message})> updateDeviceDetails(
+    String id,
+    Map<String, dynamic> deviceInfo,
+  ) async {
+    final res = await repository.updateDevice(id, deviceInfo);
+    if (res.success) {
       await fetchDevices();
     }
-    return success;
+    return res;
   }
 
   Future<bool> deleteDeviceRecord(String id) async {

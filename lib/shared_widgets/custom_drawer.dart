@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../app/routes/app_routes.dart';
-
-import '../core/constants/app_constants.dart';
+import '../app/theme/app_theme.dart';
+import '../core/constants/app_strings.dart';
+import '../core/widgets/app_logo.dart';
+import '../core/widgets/brand_pattern_background.dart';
 
 class CustomDrawer extends StatefulWidget {
   final String currentRoute;
@@ -68,63 +70,20 @@ class _CustomDrawerState extends State<CustomDrawer> {
         child: Column(
           children: [
             // Drawer Header Banner
-            Container(
-              padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
-              decoration: const BoxDecoration(
-                color: Color(0xFF0F172A),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF2563EB), Color(0xFF3B82F6)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF2563EB).withValues(alpha: 0.4),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.point_of_sale_rounded,
-                      color: Colors.white,
-                      size: 22,
-                    ),
+            const BrandAccentCard(
+              borderRadius: 0,
+              padding: EdgeInsets.fromLTRB(18, 16, 18, 16),
+              patternIntensity: 0.9,
+              child: SafeArea(
+                bottom: false,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: AppBrandHeader(
+                    logoSize: 44,
+                    titleSize: 20,
+                    subtitle: AppStrings.drawerSubtitle,
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text(
-                          AppConstants.drawerTitle,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          AppConstants.drawerSubtitle,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFF94A3B8),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
 
@@ -139,7 +98,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
                   // Home Top Nav Item
                   _buildNavItem(
                     icon: Icons.space_dashboard_rounded,
-                    title: AppConstants.navHome,
+                    title: AppStrings.navHome,
                     route: AppRoutes.dashboard,
                   ),
                   const SizedBox(height: 6),
@@ -147,7 +106,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
                   // Administration Category
                   _buildExpandableCategory(
                     icon: Icons.admin_panel_settings_rounded,
-                    title: AppConstants.navAdministration,
+                    title: AppStrings.navAdministration,
                     isExpanded: _adminExpanded,
                     isActive: _isCategoryActive([
                       AppRoutes.user,
@@ -159,22 +118,22 @@ class _CustomDrawerState extends State<CustomDrawer> {
                     children: [
                       _buildSubNavItem(
                         icon: Icons.manage_accounts_rounded,
-                        title: AppConstants.navUsersManagement,
+                        title: AppStrings.navUsersManagement,
                         route: AppRoutes.user,
                       ),
                       _buildSubNavItem(
                         icon: Icons.shield_outlined,
-                        title: AppConstants.navRolesManagement,
+                        title: AppStrings.navRolesManagement,
                         route: AppRoutes.role,
                       ),
                       _buildSubNavItem(
                         icon: Icons.account_balance_rounded,
-                        title: AppConstants.navAcquirers,
+                        title: AppStrings.navAcquirers,
                         route: AppRoutes.acquirer,
                       ),
                       _buildSubNavItem(
                         icon: Icons.storefront_rounded,
-                        title: AppConstants.navMerchants,
+                        title: AppStrings.navMerchants,
                         route: AppRoutes.merchant,
                       ),
                     ],
@@ -184,7 +143,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
                   // Device Management Category
                   _buildExpandableCategory(
                     icon: Icons.devices_other_rounded,
-                    title: AppConstants.navDeviceManagement,
+                    title: AppStrings.navDeviceManagement,
                     isExpanded: _deviceMgmtExpanded,
                     isActive: _isCategoryActive([
                       AppRoutes.device,
@@ -194,12 +153,12 @@ class _CustomDrawerState extends State<CustomDrawer> {
                     children: [
                       _buildSubNavItem(
                         icon: Icons.point_of_sale_rounded,
-                        title: AppConstants.navDevices,
+                        title: AppStrings.navDevices,
                         route: AppRoutes.device,
                       ),
                       _buildSubNavItem(
                         icon: Icons.category_rounded,
-                        title: AppConstants.navModel,
+                        title: AppStrings.navModel,
                         route: AppRoutes.model,
                       ),
                     ],
@@ -209,7 +168,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
                   // Reports Category
                   _buildExpandableCategory(
                     icon: Icons.insert_chart_rounded,
-                    title: AppConstants.navReports,
+                    title: AppStrings.navReports,
                     isExpanded: _reportsExpanded,
                     isActive: _isCategoryActive([
                       AppRoutes.deviceConnectionReport,
@@ -223,37 +182,37 @@ class _CustomDrawerState extends State<CustomDrawer> {
                     children: [
                       _buildSubNavItem(
                         icon: Icons.wifi_tethering_rounded,
-                        title: AppConstants.navDeviceConnectionReport,
+                        title: AppStrings.navDeviceConnectionReport,
                         route: AppRoutes.deviceConnectionReport,
                       ),
                       _buildSubNavItem(
                         icon: Icons.monitor_heart_rounded,
-                        title: AppConstants.navDeviceHeartBeatHistory,
+                        title: AppStrings.navDeviceHeartBeatHistory,
                         route: AppRoutes.deviceHeartBeatHistory,
                       ),
                       _buildSubNavItem(
                         icon: Icons.manage_search_rounded,
-                        title: AppConstants.navDeviceSearchReport,
+                        title: AppStrings.navDeviceSearchReport,
                         route: AppRoutes.deviceSearchReport,
                       ),
                       _buildSubNavItem(
                         icon: Icons.tune_rounded,
-                        title: AppConstants.navParametersStatus,
+                        title: AppStrings.navParametersStatus,
                         route: AppRoutes.parametersStatus,
                       ),
                       _buildSubNavItem(
                         icon: Icons.sync_alt_rounded,
-                        title: AppConstants.navSwapDeviceStatus,
+                        title: AppStrings.navSwapDeviceStatus,
                         route: AppRoutes.swapDeviceStatus,
                       ),
                       _buildSubNavItem(
                         icon: Icons.fact_check_rounded,
-                        title: AppConstants.navSystemAuditReport,
+                        title: AppStrings.navSystemAuditReport,
                         route: AppRoutes.systemAuditReport,
                       ),
                       _buildSubNavItem(
                         icon: Icons.key_rounded,
-                        title: AppConstants.navRkiKeysStatus,
+                        title: AppStrings.navRkiKeysStatus,
                         route: AppRoutes.rkiKeysStatus,
                       ),
                     ],
@@ -263,7 +222,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
                   // Reviews Category
                   _buildExpandableCategory(
                     icon: Icons.rate_review_rounded,
-                    title: 'Reviews',
+                    title: AppStrings.navReviews,
                     isExpanded: _reviewsExpanded,
                     isActive: _isCategoryActive([
                       AppRoutes.reviews,
@@ -272,7 +231,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
                     children: [
                       _buildSubNavItem(
                         icon: Icons.assignment_turned_in_rounded,
-                        title: 'All Requests',
+                        title: AppStrings.navAllRequests,
                         route: AppRoutes.reviews,
                       ),
                     ],
@@ -282,7 +241,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
                   // History Category
                   _buildExpandableCategory(
                     icon: Icons.history_toggle_off_rounded,
-                    title: 'History',
+                    title: AppStrings.navHistory,
                     isExpanded: _historyExpanded,
                     isActive: _isCategoryActive([
                       AppRoutes.history,
@@ -292,11 +251,18 @@ class _CustomDrawerState extends State<CustomDrawer> {
                     children: [
                       _buildSubNavItem(
                         icon: Icons.published_with_changes_rounded,
-                        title: 'Release Logs',
+                        title: AppStrings.navReleaseLogs,
                         route: AppRoutes.history,
                       ),
-
                     ],
+                  ),
+                  const SizedBox(height: 6),
+
+                  // Profile Nav Item
+                  _buildNavItem(
+                    icon: Icons.person_rounded,
+                    title: AppStrings.navProfile,
+                    route: AppRoutes.profile,
                   ),
                 ],
               ),
@@ -356,7 +322,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF334155),
+                    color: isSelected ? AppTheme.primaryBlue : const Color(0xFF334155),
                   ),
                 ),
               ),
@@ -365,7 +331,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
                   width: 6,
                   height: 6,
                   decoration: const BoxDecoration(
-                    color: Color(0xFF2563EB),
+                    color: AppTheme.accentOrange,
                     shape: BoxShape.circle,
                   ),
                 ),

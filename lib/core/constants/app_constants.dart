@@ -1,7 +1,9 @@
+import 'app_assets.dart';
+import 'app_strings.dart';
+
 class AppConstants {
-  static const String appName = 'TMS - Terminal Management System';
-  static const String logoUrl =
-      'https://terminal-management-system.netlify.app/static/media/sidebarlogo.2bf61c72f90a7807640c.png';
+  static const String appName = AppStrings.appName;
+  static const String logoAsset = AppAssets.appLogo;
 
   // Shared Preferences Keys
   static const String keyAccessToken = 'access_token';
@@ -16,27 +18,27 @@ class AppConstants {
   static const String keyIsLoggedIn = 'is_logged_in';
 
   // Navigation & Sidebar Labels
-  static const String drawerTitle = 'TMS Portal';
-  static const String drawerSubtitle = 'Terminal Management';
-  static const String navHome = 'Home';
-  static const String navDeviceManagement = 'Device Management';
-  static const String navDevices = 'Devices';
-  static const String navModel = 'Model';
-  static const String navAdministration = 'Administration';
-  static const String navMerchants = 'Merchants';
-  static const String navUserManagement = 'User Management';
-  static const String navUsersManagement = 'Users Management';
-  static const String navRolesManagement = 'Roles Management';
-  static const String navAcquirers = 'Acquirers';
-  static const String navReports = 'Reports';
-  static const String navDeviceConnectionReport = 'Device Connection Report';
-  static const String navDeviceHeartBeatHistory = 'Device Heart Beat History';
-  static const String navDeviceSearchReport = 'Device Search Report';
-  static const String navParametersStatus = 'Parameters Status';
-  static const String navSwapDeviceStatus = 'Swap Device Status';
-  static const String navSystemAuditReport = 'System Audit Report';
-  static const String navRkiKeysStatus = 'RKI Keys Status';
-  static const String navLogout = 'Logout';
-  static const String navHistory = 'History';
-  static const String navProfile = 'Profile';
+  static const String drawerTitle = AppStrings.drawerTitle;
+  static const String drawerSubtitle = AppStrings.drawerSubtitle;
+  static const String navHome = AppStrings.navHome;
+  static const String navDeviceManagement = AppStrings.navDeviceManagement;
+  static const String navDevices = AppStrings.navDevices;
+  static const String navModel = AppStrings.navModel;
+  static const String navAdministration = AppStrings.navAdministration;
+  static const String navMerchants = AppStrings.navMerchants;
+  static const String navUserManagement = AppStrings.navUserManagement;
+  static const String navUsersManagement = AppStrings.navUsersManagement;
+  static const String navRolesManagement = AppStrings.navRolesManagement;
+  static const String navAcquirers = AppStrings.navAcquirers;
+  static const String navReports = AppStrings.navReports;
+  static const String navDeviceConnectionReport = AppStrings.navDeviceConnectionReport;
+  static const String navDeviceHeartBeatHistory = AppStrings.navDeviceHeartBeatHistory;
+  static const String navDeviceSearchReport = AppStrings.navDeviceSearchReport;
+  static const String navParametersStatus = AppStrings.navParametersStatus;
+  static const String navSwapDeviceStatus = AppStrings.navSwapDeviceStatus;
+  static const String navSystemAuditReport = AppStrings.navSystemAuditReport;
+  static const String navRkiKeysStatus = AppStrings.navRkiKeysStatus;
+  static const String navLogout = AppStrings.navLogout;
+  static const String navHistory = AppStrings.navHistory;
+  static const String navProfile = AppStrings.navProfile;
 }

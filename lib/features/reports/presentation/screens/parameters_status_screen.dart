@@ -450,12 +450,7 @@ class _ParametersStatusViewState extends State<_ParametersStatusView> {
                     if (index == state.displayedReports.length) {
                       return const Padding(
                         padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
-                          ),
-                        ),
+                        child: Center(child: CustomDualRingLoader(size: 36)),
                       );
                     }
 

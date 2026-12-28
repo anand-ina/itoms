@@ -7,6 +7,7 @@ import '../../features/administration/presentation/screens/role_management_scree
 import '../../features/administration/presentation/screens/user_detail_screen.dart';
 import '../../features/administration/presentation/screens/user_management_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
+import '../../features/auth/presentation/screens/profile_screen.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
 import '../../features/home/presentation/screens/dashboard_screen.dart';
 
@@ -45,6 +46,7 @@ class AppRoutes {
   static const String rkiKeysStatus = '/rki-keys-status';
   static const String reviews = '/reviews';
   static const String history = '/history';
+  static const String profile = '/profile';
 
   static Route<dynamic> onGenerateRoute(RouteSettings settings) {
     switch (settings.name) {
@@ -90,6 +92,8 @@ class AppRoutes {
         return MaterialPageRoute(builder: (_) => const AllRequestsScreen());
       case history:
         return MaterialPageRoute(builder: (_) => const HistoryScreen());
+      case profile:
+        return MaterialPageRoute(builder: (_) => const ProfileScreen());
       default:
         return MaterialPageRoute(builder: (_) => const LoginScreen());
     }

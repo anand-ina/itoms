@@ -35,7 +35,12 @@ class DeviceDetailCubit extends Cubit<DeviceDetailState> {
     }
   }
 
-  void changeTab(int index, {required String deviceId, required String serialNumber}) {
+  void changeTab(
+    int index, {
+    required String deviceId,
+    required String serialNumber,
+    String tid = '',
+  }) {
     if (state is DeviceDetailLoaded) {
       final currentState = state as DeviceDetailLoaded;
       emit(currentState.copyWith(selectedTab: index));
@@ -44,10 +49,106 @@ class DeviceDetailCubit extends Cubit<DeviceDetailState> {
       if (index == 1 && currentState.acquirersList.isEmpty) {
         fetchAcquirers(deviceId);
       }
+      // Fetch Transactions if Tab 2 (Transactions) selected
+      if (index == 2 &&
+          !currentState.hasLoadedTransactions &&
+          !currentState.isTransactionsLoading) {
+        fetchTransactions(serialNumber: serialNumber, tid: tid);
+      }
       // Fetch HeartBeat reports if Tab 3 (HeartBeat) or Tab 4 (Installed Apps) selected
       if ((index == 3 || index == 4) && currentState.heartBeatList.isEmpty) {
         fetchHeartBeatReport(serialNumber);
       }
+    }
+  }
+
+  DateTime _startDateForRange(DateTime endDate, String range) {
+    switch (range) {
+      case '1h':
+        return endDate.subtract(const Duration(hours: 1));
+      case '7d':
+        return endDate.subtract(const Duration(days: 7));
+      case '30d':
+        return endDate.subtract(const Duration(days: 30));
+      case '24h':
+      default:
+        return endDate.subtract(const Duration(hours: 24));
+    }
+  }
+
+  Future<void> fetchTransactions({
+    required String serialNumber,
+    required String tid,
+    String? range,
+    bool loadMore = false,
+  }) async {
+    if (state is! DeviceDetailLoaded) return;
+    final currentState = state as DeviceDetailLoaded;
+    final activeRange = range ?? currentState.transactionsRange;
+    final nextPage = loadMore ? currentState.transactionsPage + 1 : 0;
+
+    if (loadMore) {
+      if (currentState.isTransactionsLoadingMore ||
+          currentState.transactionsList.length >=
+              currentState.transactionsTotalCount) {
+        return;
+      }
+      emit(currentState.copyWith(isTransactionsLoadingMore: true));
+    } else {
+      emit(
+        currentState.copyWith(
+          isTransactionsLoading: true,
+          transactionsRange: activeRange,
+          clearTransactionsError: true,
+        ),
+      );
+    }
+
+    try {
+      final endDate = DateTime.now();
+      final startDate = _startDateForRange(endDate, activeRange);
+      final res = await repository.fetchDeviceTransactions(
+        deviceSerialNumber: serialNumber,
+        tid: tid,
+        startDate: startDate,
+        endDate: endDate,
+        page: nextPage,
+        size: 25,
+      );
+
+      if (state is! DeviceDetailLoaded) return;
+      final latestState = state as DeviceDetailLoaded;
+      final updatedList = loadMore
+          ? [...latestState.transactionsList, ...res.transactions]
+          : res.transactions;
+
+      emit(
+        latestState.copyWith(
+          transactionsList: updatedList,
+          transactionsTotalCount: res.totalCount,
+          transactionsPage: nextPage,
+          transactionsRange: activeRange,
+          hasLoadedTransactions: true,
+          isTransactionsLoading: false,
+          isTransactionsLoadingMore: false,
+          clearTransactionsError: true,
+        ),
+      );
+    } catch (e) {
+      if (state is! DeviceDetailLoaded) return;
+      final latestState = state as DeviceDetailLoaded;
+      emit(
+        latestState.copyWith(
+          hasLoadedTransactions: true,
+          isTransactionsLoading: false,
+          isTransactionsLoadingMore: false,
+          transactionsError: e
+              .toString()
+              .replaceAll('AppException:', '')
+              .replaceAll('Exception:', '')
+              .trim(),
+        ),
+      );
     }
   }
 

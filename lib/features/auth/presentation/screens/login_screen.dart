@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../app/routes/app_routes.dart';
-import '../../../../core/constants/app_constants.dart';
+import '../../../../app/theme/app_theme.dart';
+import '../../../../core/constants/app_strings.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/app_logo.dart';
+import '../../../../core/widgets/brand_pattern_background.dart';
 import '../../../../core/widgets/custom_button.dart';
 import '../../constants/auth_constants.dart';
 import '../cubit/auth_cubit.dart';
@@ -39,15 +43,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: true,
-      bottom: true,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
-        body: SafeArea(
-          top: true,
-          bottom: true,
-          child: BlocListener<AuthCubit, AuthState>(
+        backgroundColor: AppTheme.backgroundColor,
+        body: BrandPatternBackground(
+          child: SafeArea(
+            child: BlocListener<AuthCubit, AuthState>(
             listener: (context, state) {
               if (state is AuthSuccess) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -71,55 +73,28 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Center(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
-                child: Container(
-                  width: 440,
-                  padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 40),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        blurRadius: 30,
-                        spreadRadius: 2,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
-                  ),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Network Logo
-                        Image.network(
-                          AppConstants.logoUrl,
-                          height: 38,
-                          fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) => Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF2C40BA),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Icon(Icons.payment, color: Colors.white, size: 24),
-                              ),
-                              const SizedBox(width: 10),
-                              const Text(
-                                'ina Payments',
-                                style: TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF1E293B),
-                                ),
-                              ),
-                            ],
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: BrandAccentCard(
+                    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 34),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const AppLogo(size: 84),
+                          const SizedBox(height: 12),
+                          const Text(
+                            AppStrings.brandTagline,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.primaryBlue,
+                              letterSpacing: 0.4,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 24),
+                          const SizedBox(height: 20),
 
                         // Title & Subtitle
                         const Text(
@@ -211,7 +186,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             );
                           },
                         ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -219,6 +195,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

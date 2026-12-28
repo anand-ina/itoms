@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../app/routes/app_routes.dart';
+import '../../../../app/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/constants/app_strings.dart';
+import '../../../../core/network/session_manager.dart';
+import '../../../../core/widgets/app_logo.dart';
+import '../../../../core/widgets/brand_pattern_background.dart';
+import '../../../../core/widgets/custom_loader.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -21,10 +28,17 @@ class _SplashScreenState extends State<SplashScreen> {
     await Future.delayed(const Duration(seconds: 2));
     final prefs = await SharedPreferences.getInstance();
     final isLoggedIn = prefs.getBool(AppConstants.keyIsLoggedIn) ?? false;
+    final accessToken = prefs.getString(AppConstants.keyAccessToken);
+    final hasValidSession =
+        isLoggedIn && !SessionManager.isTokenExpired(accessToken);
+
+    if (isLoggedIn && !hasValidSession) {
+      await prefs.clear();
+    }
 
     if (!mounted) return;
 
-    if (isLoggedIn) {
+    if (hasValidSession) {
       Navigator.of(context).pushReplacementNamed(AppRoutes.dashboard);
     } else {
       Navigator.of(context).pushReplacementNamed(AppRoutes.login);
@@ -33,58 +47,34 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: true,
-      bottom: true,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
-        body: SafeArea(
-          top: true,
-          bottom: true,
-          child: Center(
+        backgroundColor: AppTheme.backgroundColor,
+        body: BrandPatternBackground(
+          child: SafeArea(
+            child: Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Image.network(
-                  AppConstants.logoUrl,
-                  height: 52,
-                  fit: BoxFit.contain,
-                  errorBuilder: (context, error, stackTrace) => Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF2C40BA),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.payment, color: Colors.white, size: 28),
-                      ),
-                      const SizedBox(width: 12),
-                      const Text(
-                        'ina Payments',
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1E293B),
-                        ),
-                      ),
-                    ],
+                const AppLogo(size: 104),
+                const SizedBox(height: 16),
+                const Text(
+                  AppStrings.brandTagline,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textSecondary,
+                    letterSpacing: 0.3,
                   ),
                 ),
-                const SizedBox(height: 32),
-                const SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2C40BA)),
-                  ),
-                ),
+                const SizedBox(height: 24),
+                const CustomDualRingLoader(size: 40),
               ],
             ),
           ),
         ),
+      ),
       ),
     );
   }

@@ -1,5 +1,7 @@
 class DeviceConstants {
   static const String pageTitle = 'Device Management';
+  static const String pageSubtitle =
+      'Manage POS terminal devices, status, and merchant assignments';
   static const String breadcrumbText = 'Device Management > Devices';
   static const String breadcrumbParent = 'Device Management';
   static const String breadcrumbChild = 'Devices';
@@ -9,19 +11,51 @@ class DeviceConstants {
   static const String blockUnblockBtn = 'Block or Unblock';
   static const String uploadBtn = 'Upload Devices';
   static const String addBtn = 'Add Device';
+  static const String loadingDevices = 'Loading devices...';
+  static const String noRecordsFound = 'No device records found.';
+  static const String editLabel = 'Edit';
+  static const String swapLabel = 'Swap';
+  static const String tidPrefix = 'TID: ';
+  static const String clearSelectionLabel = 'Clear';
+  static String selectedCountLabel(int count) => '$count selected';
 
   static const String blockStatusLabel = 'Block Status';
 
   // Modal Titles & Field Labels
   static const String addModalTitle = 'Add Device';
   static const String editModalTitle = 'Edit Device';
+  static const String modalSubtitle =
+      'Configure POS terminal hardware and merchant mapping';
   static const String swapModalTitle = 'Swap Device';
+  static const String swapModalSubtitle =
+      'Update serial number or 8-digit terminal ID to swap device';
+  static const String swapEmptyFieldsError =
+      'Serial Number and Terminal ID cannot be empty.';
+  static const String swapTerminalLengthError =
+      'Terminal ID must contain exactly 8 digits.';
+  static const String swapSuccessDefault = 'Device swapped successfully';
+  static const String swapFailedDefault = 'Failed to swap device';
+  static const String serialTitle = 'SERIAL NUMBER';
+  static const String tidShortLabel = 'TID';
+  static const String modelShortLabel = 'Model';
+  static const String merchantShortLabel = 'Merchant';
   static const String serialNumberLabel = 'Serial Number *';
   static const String terminalIdLabel = 'Terminal ID *';
   static const String acquirerLabel = 'Acquirer';
   static const String merchantLabel = 'Merchant *';
   static const String storeLabel = 'Store *';
   static const String deviceModelLabel = 'Device Model';
+  static const String selectAcquirerTitle = 'Select Acquirer';
+  static const String selectMerchantTitle = 'Select Merchant';
+  static const String selectStoreTitle = 'Select Store';
+  static const String selectModelTitle = 'Select Device Model';
+  static const String selectMerchantFirstHint = 'Select merchant first';
+  static const String loadingStoresHint = 'Loading stores...';
+  static const String searchOptionsHint = 'Search...';
+  static const String noOptionsFound = 'No options found.';
+  static const String deviceCreatedSuccess = 'Device is added Successfully';
+  static const String deviceUpdatedSuccess = 'Device details updated successfully';
+  static const String deviceSaveFailed = 'Failed to save device';
 
   // Dialog Titles & Messages
   static const String blockDialogTitle = 'Device Status!';

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../app/routes/app_routes.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/widgets/custom_loader.dart';
 import '../../../../shared_widgets/main_layout.dart';
 import '../../../device_management/data/models/device_item_model.dart';
 import '../../../device_management/data/models/merchant_item_model.dart';
@@ -101,9 +102,7 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
               if (state is MerchantLoading) {
                 return const Padding(
                   padding: EdgeInsets.symmetric(vertical: 80),
-                  child: Center(
-                    child: CircularProgressIndicator(color: Color(0xFF2563EB)),
-                  ),
+                  child: CustomLoader(size: 72),
                 );
               }
 
@@ -376,9 +375,7 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFE2E8F0)),
         ),
-        child: const Center(
-          child: CircularProgressIndicator(color: Color(0xFF2563EB)),
-        ),
+        child: const CustomLoader(size: 64),
       );
     }
 
@@ -2008,10 +2005,9 @@ class _AddMerchantDialogState extends State<_AddMerchantDialog> {
                         ),
                       ),
                       child: _isSubmitting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          ? const CustomDualRingLoader(
+                              size: 20,
+                              onDarkBackground: true,
                             )
                           : const Text(
                               MerchantConstants.btnSubmit,
@@ -2397,10 +2393,9 @@ class _ChangeDeviceLimitDialogState extends State<_ChangeDeviceLimitDialog> {
                         ),
                       ),
                       child: _isSubmitting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          ? const CustomDualRingLoader(
+                              size: 20,
+                              onDarkBackground: true,
                             )
                           : const Text(
                               MerchantConstants.btnSaveLimit,
@@ -2779,10 +2774,9 @@ class _AddStoreDialogState extends State<_AddStoreDialog> {
                         ),
                       ),
                       child: _isSubmitting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          ? const CustomDualRingLoader(
+                              size: 20,
+                              onDarkBackground: true,
                             )
                           : const Text(
                               'Submit',

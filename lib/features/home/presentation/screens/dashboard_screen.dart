@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import '../../../../app/routes/app_routes.dart';
+import '../../../../core/constants/app_strings.dart';
 import '../../../../core/utils/helpers.dart';
 import '../../../../core/widgets/custom_loader.dart';
 import '../../../../shared_widgets/main_layout.dart';
 import '../../constants/home_constants.dart';
 import '../cubit/home_cubit.dart';
 import '../cubit/home_state.dart';
+import '../widgets/dashboard_welcome_banner.dart';
 import '../widgets/device_insights_chart.dart';
 import '../widgets/device_models_chart.dart';
 import '../widgets/stat_card.dart';
@@ -35,7 +37,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           if (state is HomeLoading || state is HomeInitial) {
             return const Padding(
               padding: EdgeInsets.symmetric(vertical: 80),
-              child: CustomLoader(message: 'Loading dashboard data...'),
+              child: CustomLoader(message: AppStrings.loadingDashboard),
             );
           } else if (state is HomeError) {
             return Center(
@@ -44,51 +46,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.error_outline, size: 48, color: Colors.redAccent),
+                    const Icon(
+                      Icons.error_outline,
+                      size: 48,
+                      color: Colors.redAccent,
+                    ),
                     const SizedBox(height: 16),
                     Text(
                       state.message,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 16, color: Color(0xFF1E293B)),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        color: Color(0xFF1E293B),
+                      ),
                     ),
                     const SizedBox(height: 20),
                     ElevatedButton.icon(
-                      onPressed: () => context.read<HomeCubit>().fetchDashboardData(),
+                      onPressed: () =>
+                          context.read<HomeCubit>().fetchDashboardData(),
                       icon: const Icon(Icons.refresh),
-                      label: const Text('Retry'),
+                      label: const Text(AppStrings.retry),
                     ),
                   ],
                 ),
               ),
             );
           } else if (state is HomeLoaded) {
-            final userName = state.userDetails.preferredUsername ??
+            final userName =
+                state.userDetails.preferredUsername ??
                 state.userDetails.name ??
-                'tjs';
+                'Unknown';
             final dateStr = Helpers.getTodayFormattedDate();
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Welcome Header
-                Text(
-                  '${HomeConstants.welcomePrefix}$userName',
-                  style: const TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${HomeConstants.overviewSubtitle}$dateStr.',
-                  style: GoogleFonts.inter(
-                    fontSize: 13,
-                    color: Colors.grey,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-                const SizedBox(height: 10),
+                DashboardWelcomeBanner(userName: userName, dateText: dateStr),
+                const SizedBox(height: 12),
 
                 // Stat Cards in 2 Rows
                 Row(
@@ -99,7 +93,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         count: state.counts.merchantCount,
                         icon: Icons.groups_outlined,
                         iconBackgroundColor: const Color(0xFF0284C7),
-                        iconColor:  Colors.white,
+                        iconColor: Colors.white,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -153,9 +147,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(height: 10),
 
                 // Device Models Chart
-                DeviceModelsChart(
-                  modelReport: state.modelReport,
-                ),
+                DeviceModelsChart(modelReport: state.modelReport),
               ],
             );
           }

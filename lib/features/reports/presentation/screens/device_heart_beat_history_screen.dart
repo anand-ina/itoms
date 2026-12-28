@@ -539,12 +539,7 @@ class _DeviceHeartBeatHistoryViewState extends State<_DeviceHeartBeatHistoryView
                     if (index == state.displayedDevices.length) {
                       return const Padding(
                         padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
-                          ),
-                        ),
+                        child: Center(child: CustomDualRingLoader(size: 36)),
                       );
                     }
 

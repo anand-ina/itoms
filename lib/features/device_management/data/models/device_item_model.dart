@@ -8,6 +8,7 @@ class DeviceItemModel {
   final String storeName;
   final String terminalId;
   final String status;
+  final String onlineStatus;
   final String merchantName;
   final String merchantId;
   final List<String> acquirerIds;
@@ -25,6 +26,7 @@ class DeviceItemModel {
     required this.storeName,
     required this.terminalId,
     required this.status,
+    this.onlineStatus = '',
     required this.merchantName,
     required this.merchantId,
     required this.acquirerIds,
@@ -52,6 +54,7 @@ class DeviceItemModel {
       storeName: json['storeName'] as String? ?? '',
       terminalId: json['terminalId'] as String? ?? '',
       status: json['status'] as String? ?? 'ACTIVE',
+      onlineStatus: json['onlineStatus']?.toString() ?? '',
       merchantName: json['merchantName'] as String? ?? '',
       merchantId: json['merchantId'] as String? ?? '',
       acquirerIds: listAcquirers,
@@ -72,6 +75,7 @@ class DeviceItemModel {
       'storeName': storeName,
       'terminalId': terminalId,
       'status': status,
+      'onlineStatus': onlineStatus,
       'merchantName': merchantName,
       'merchantId': merchantId,
       'acquirerIds': acquirerIds,

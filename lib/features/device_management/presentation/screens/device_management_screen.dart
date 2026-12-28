@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../app/routes/app_routes.dart';
+import '../../../../app/theme/app_theme.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/widgets/custom_loader.dart';
 import '../../../../shared_widgets/main_layout.dart';
+import '../../../../shared_widgets/model_logo_thumbnail.dart';
+import '../../../acquirers/data/models/acquirer_item_model.dart';
 import '../../constants/device_constants.dart';
-import '../../constants/device_detail_constants.dart';
 import '../../data/models/device_item_model.dart';
 import '../../data/models/merchant_item_model.dart';
 import '../../data/models/model_item_model.dart';
@@ -66,15 +68,21 @@ class _DeviceManagementViewState extends State<_DeviceManagementView> {
     DeviceManagementLoaded state, {
     DeviceItemModel? device,
   }) {
-    showDialog(
+    showModalBottomSheet<void>(
       context: parentContext,
-      builder: (dialogContext) {
-        return _AddEditDeviceDialogContent(
-          parentContext: parentContext,
-          initialState: state,
-          device: device,
-        );
-      },
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 340),
+        reverseDuration: Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      ),
+      builder: (_) => _AddEditDeviceDialogContent(
+        parentContext: parentContext,
+        initialState: state,
+        device: device,
+      ),
     );
   }
 
@@ -168,6 +176,100 @@ class _DeviceManagementViewState extends State<_DeviceManagementView> {
         );
       },
     );
+  }
+
+  Future<bool> _confirmSwipeDelete(
+    BuildContext parentContext,
+    DeviceItemModel device,
+  ) async {
+    final messenger = ScaffoldMessenger.of(parentContext);
+    final confirmed = await showDialog<bool>(
+      context: parentContext,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 24),
+                    SizedBox(width: 8),
+                    Text(
+                      DeviceConstants.deleteDialogTitle,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1E293B),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  DeviceConstants.deleteDialogMessage,
+                  style: TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+                ),
+                const SizedBox(height: 22),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF1E293B),
+                        side: const BorderSide(color: Color(0xFFCBD5E1)),
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: const Text(DeviceConstants.cancelBtn),
+                    ),
+                    const SizedBox(width: 10),
+                    ElevatedButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFEF4444),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: const Text(DeviceConstants.deleteBtn),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (confirmed != true || !parentContext.mounted) return false;
+    final response = await parentContext
+        .read<DeviceManagementCubit>()
+        .deleteSelectedDevicesToReduceMaxCount([device.serialNumber]);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          response.isSuccess
+              ? (response.message.isNotEmpty
+                    ? response.message
+                    : 'Device deleted successfully')
+              : response.message,
+        ),
+        backgroundColor:
+            response.isSuccess ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+    return response.isSuccess;
   }
 
   void _showDeleteConfirmationDialog(BuildContext parentContext, List<String> serialNumbers) {
@@ -379,201 +481,20 @@ class _DeviceManagementViewState extends State<_DeviceManagementView> {
   }
 
   void _showSwapDeviceDialog(BuildContext parentContext, DeviceItemModel device) {
-    final serialCtrl = TextEditingController(text: device.serialNumber);
-    final terminalCtrl = TextEditingController(text: device.terminalId);
-    String? validationError;
-
-    showDialog(
+    showModalBottomSheet<void>(
       context: parentContext,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Dialog(
-              backgroundColor: const Color(0xFFF8FAFC),
-              surfaceTintColor: const Color(0xFFF8FAFC),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              child: Container(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF2563EB).withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Icon(
-                                Icons.swap_horizontal_circle_rounded,
-                                color: Color(0xFF2563EB),
-                                size: 22,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            const Text(
-                              DeviceConstants.swapModalTitle,
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF0F172A),
-                              ),
-                            ),
-                          ],
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close, color: Color(0xFF64748B)),
-                          onPressed: () => Navigator.of(dialogContext).pop(),
-                        ),
-                      ],
-                    ),
-                    const Divider(color: Color(0xFFE2E8F0), height: 20),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: serialCtrl,
-                      decoration: InputDecoration(
-                        labelText: DeviceConstants.serialNumberLabel,
-                        prefixIcon: const Icon(Icons.qr_code_scanner_rounded, size: 18, color: Color(0xFF64748B)),
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF2563EB))),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: terminalCtrl,
-                      maxLength: 8,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: InputDecoration(
-                        labelText: DeviceConstants.terminalIdLabel,
-                        prefixIcon: const Icon(Icons.pin_rounded, size: 18, color: Color(0xFF64748B)),
-                        counterText: '',
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF2563EB))),
-                      ),
-                    ),
-                    if (validationError != null) ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFEF2F2),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFFCA5A5)),
-                        ),
-                        child: Text(
-                          validationError!,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF991B1B),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        OutlinedButton(
-                          onPressed: () => Navigator.of(dialogContext).pop(),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF475569),
-                            side: const BorderSide(color: Color(0xFFCBD5E1)),
-                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text(DeviceConstants.cancelBtn, style: TextStyle(fontWeight: FontWeight.w600)),
-                        ),
-                        const SizedBox(width: 12),
-                        ElevatedButton(
-                          onPressed: () async {
-                            final newSerial = serialCtrl.text.trim();
-                            final newTerminal = terminalCtrl.text.trim();
-
-                            if (newSerial.isEmpty || newTerminal.isEmpty) {
-                              setModalState(() {
-                                validationError = 'Serial Number and Terminal ID cannot be empty.';
-                              });
-                              return;
-                            }
-
-                            if (newTerminal.length != 8) {
-                              setModalState(() {
-                                validationError = 'Terminal ID must contain exactly 8 digits.';
-                              });
-                              return;
-                            }
-
-                            if (newSerial == device.serialNumber && newTerminal == device.terminalId) {
-                              setModalState(() {
-                                validationError = DeviceConstants.swapDeviceValidationText;
-                              });
-                              return;
-                            }
-
-                            final response = await parentContext
-                                .read<DeviceManagementCubit>()
-                                .swapDevice(device.id, newSerial, newTerminal);
-
-                            if (dialogContext.mounted) {
-                              if (response.isSuccess) {
-                                Navigator.of(dialogContext).pop();
-                                ScaffoldMessenger.of(parentContext).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      response.message.isNotEmpty
-                                          ? response.message
-                                          : 'Device swapped successfully',
-                                    ),
-                                    backgroundColor: const Color(0xFF10B981),
-                                    behavior: SnackBarBehavior.floating,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                  ),
-                                );
-                              } else {
-                                setModalState(() {
-                                  validationError = response.message.isNotEmpty
-                                      ? response.message
-                                      : 'Failed to swap device';
-                                });
-                              }
-                            }
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF2563EB),
-                            foregroundColor: Colors.white,
-                            elevation: 2,
-                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text(DeviceConstants.submitBtn, style: TextStyle(fontWeight: FontWeight.w700)),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 340),
+        reverseDuration: Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      ),
+      builder: (_) => _SwapDeviceSheetContent(
+        parentContext: parentContext,
+        device: device,
+      ),
     );
   }
 
@@ -584,6 +505,7 @@ class _DeviceManagementViewState extends State<_DeviceManagementView> {
       context: parentContext,
       backgroundColor: Colors.white,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -599,8 +521,10 @@ class _DeviceManagementViewState extends State<_DeviceManagementView> {
               final visibleCols = currentState.visibleColumns;
               final allSelected = visibleCols.length == DeviceManagementLoaded.defaultColumns.length;
 
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              return SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -648,6 +572,7 @@ class _DeviceManagementViewState extends State<_DeviceManagementView> {
                     }),
                     const SizedBox(height: 12),
                   ],
+                ),
                 ),
               );
             },
@@ -768,56 +693,70 @@ class _DeviceManagementViewState extends State<_DeviceManagementView> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
 
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: const [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    DeviceConstants.pageTitle,
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: -0.3,
-                      color: Color(0xFF0F172A),
-                    ),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    DeviceConstants.breadcrumbText,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Color(0xFF64748B),
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
+          // Header & Breadcrumbs
+          const Row(
+            children: [
+              Text(
+                DeviceConstants.breadcrumbParent,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF94A3B8),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              SizedBox(width: 6),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 16,
+                color: Color(0xFF94A3B8),
+              ),
+              SizedBox(width: 6),
+              Text(
+                DeviceConstants.breadcrumbChild,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF64748B),
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 6),
+
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                DeviceConstants.pageTitle,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              SizedBox(height: 2),
+              Text(
+                DeviceConstants.pageSubtitle,
+                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
 
           // Search Bar
           Container(
-            height: 50,
+            height: 42,
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: const Color(0xFFE2E8F0)),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: const EdgeInsets.only(left: 12, right: 4),
             child: Row(
               children: [
-                const Icon(Icons.search_rounded, size: 20, color: Color(0xFF64748B)),
-                const SizedBox(width: 10),
+                const Icon(Icons.search_rounded, size: 18, color: Color(0xFF64748B)),
+                const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
                     controller: _searchController,
@@ -827,6 +766,10 @@ class _DeviceManagementViewState extends State<_DeviceManagementView> {
                     decoration: const InputDecoration(
                       hintText: DeviceConstants.searchHint,
                       hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                      filled: false,
+                      fillColor: Colors.transparent,
+                      hoverColor: Colors.transparent,
+                      focusColor: Colors.transparent,
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
@@ -839,7 +782,8 @@ class _DeviceManagementViewState extends State<_DeviceManagementView> {
                 BlocBuilder<DeviceManagementCubit, DeviceManagementState>(
                   builder: (context, state) {
                     return IconButton(
-                      icon: const Icon(Icons.tune_rounded, size: 20, color: Color(0xFF2563EB)),
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.tune_rounded, size: 18, color: AppTheme.primaryBlue),
                       onPressed: () {
                         if (state is DeviceManagementLoaded) {
                           _showVisibleColumnsDialog(context, state);
@@ -851,154 +795,155 @@ class _DeviceManagementViewState extends State<_DeviceManagementView> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
 
-          // Top Action Buttons Grid
+          // Compact Action Bar (Upload & Add normally; Delete & Block only on long-press selection)
           BlocBuilder<DeviceManagementCubit, DeviceManagementState>(
             builder: (context, state) {
-              final isLoaded = state is DeviceManagementLoaded;
+              final loadedState = state is DeviceManagementLoaded ? state : null;
+              final selectedIds = loadedState?.selectedDeviceIds ?? const <String>{};
+              final hasSelection = loadedState != null && selectedIds.isNotEmpty;
 
-              return Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: isLoaded
-                              ? () {
-                                  final selectedSerials = state.allDevices
-                                      .where((d) => state.selectedDeviceIds.contains(d.id))
-                                      .map((d) => d.serialNumber)
-                                      .where((sn) => sn.isNotEmpty)
-                                      .toList();
-                                  if (selectedSerials.isEmpty) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(DeviceConstants.selectDeviceToDelete),
-                                        backgroundColor: Colors.orangeAccent,
+              return AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: hasSelection
+                    ? Column(
+                        key: const ValueKey('selection-actions'),
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  DeviceConstants.selectedCountLabel(selectedIds.length),
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                                InkWell(
+                                  onTap: () => context
+                                      .read<DeviceManagementCubit>()
+                                      .clearSelection(),
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    child: Text(
+                                      DeviceConstants.clearSelectionLabel,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF64748B),
                                       ),
-                                    );
-                                    return;
-                                  }
-                                  _showDeleteConfirmationDialog(context, selectedSerials);
-                                }
-                              : null,
-                          icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFEF4444)),
-                          label: const Text(
-                            DeviceConstants.deleteBtn,
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFFEF4444)),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Color(0xFFFECACA)),
-                            backgroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _DeviceCompactActionButton(
+                                  icon: Icons.delete_outline_rounded,
+                                  label: DeviceConstants.deleteBtn,
+                                  outlined: true,
+                                  accentColor: const Color(0xFFEF4444),
+                                  borderColor: const Color(0xFFFECACA),
+                                  onTap: () {
+                                    final selectedSerials = loadedState.allDevices
+                                        .where((d) => selectedIds.contains(d.id))
+                                        .map((d) => d.serialNumber)
+                                        .where((sn) => sn.isNotEmpty)
+                                        .toList();
+                                    if (selectedSerials.isNotEmpty) {
+                                      _showDeleteConfirmationDialog(context, selectedSerials);
+                                    }
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _DeviceCompactActionButton(
+                                  icon: Icons.block_rounded,
+                                  label: DeviceConstants.blockUnblockBtn,
+                                  outlined: true,
+                                  accentColor: const Color(0xFF334155),
+                                  borderColor: const Color(0xFFCBD5E1),
+                                  onTap: () {
+                                    final selectedSerials = loadedState.allDevices
+                                        .where((d) => selectedIds.contains(d.id))
+                                        .map((d) => d.serialNumber)
+                                        .where((sn) => sn.isNotEmpty)
+                                        .toList();
+                                    if (selectedSerials.isNotEmpty) {
+                                      _showBulkBlockUnblockDialog(context, selectedSerials);
+                                    }
+                                  },
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
+                        ],
+                      )
+                    : Row(
+                        key: const ValueKey('default-actions'),
+                        children: [
+                          Expanded(
+                            child: _DeviceCompactActionButton(
+                              icon: Icons.cloud_upload_outlined,
+                              label: DeviceConstants.uploadBtn,
+                              outlined: true,
+                              accentColor: const Color(0xFF334155),
+                              borderColor: const Color(0xFFCBD5E1),
+                              onTap: () => _showUploadDevicesDialog(context),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _DeviceCompactActionButton(
+                              icon: Icons.add_circle_outline_rounded,
+                              label: DeviceConstants.addBtn,
+                              outlined: false,
+                              accentColor: AppTheme.primaryBlue,
+                              onTap: loadedState != null
+                                  ? () => _showAddEditDeviceDialog(context, loadedState)
+                                  : null,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: isLoaded
-                              ? () {
-                                  final selectedSerials = state.allDevices
-                                      .where((d) => state.selectedDeviceIds.contains(d.id))
-                                      .map((d) => d.serialNumber)
-                                      .where((sn) => sn.isNotEmpty)
-                                      .toList();
-                                  if (selectedSerials.isEmpty) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(DeviceConstants.selectDeviceToBlock),
-                                        backgroundColor: Colors.orangeAccent,
-                                      ),
-                                    );
-                                    return;
-                                  }
-                                  _showBulkBlockUnblockDialog(context, selectedSerials);
-                                }
-                              : null,
-                          icon: const Icon(Icons.block_rounded, size: 18, color: Color(0xFF2563EB)),
-                          label: const Text(
-                            DeviceConstants.blockUnblockBtn,
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Color(0xFF93C5FD)),
-                            backgroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => _showUploadDevicesDialog(context),
-                          icon: const Icon(Icons.cloud_upload_outlined, size: 18, color: Color(0xFF2563EB)),
-                          label: const Text(
-                            DeviceConstants.uploadBtn,
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Color(0xFF2563EB)),
-                            backgroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: isLoaded
-                              ? () => _showAddEditDeviceDialog(context, state)
-                              : null,
-                          icon: const Icon(Icons.add_circle_outline_rounded, size: 18, color: Colors.white),
-                          label: const Text(
-                            DeviceConstants.addBtn,
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF2563EB),
-                            foregroundColor: Colors.white,
-                            elevation: 3,
-                            shadowColor: const Color(0xFF2563EB).withValues(alpha: 0.35),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
               );
             },
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 10),
 
           // Device Cards List
           BlocBuilder<DeviceManagementCubit, DeviceManagementState>(
             builder: (context, state) {
               if (state is DeviceManagementLoading || state is DeviceManagementInitial) {
                 return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 80),
-                  child: CustomLoader(message: 'Loading devices...'),
+                  padding: EdgeInsets.symmetric(vertical: 60),
+                  child: CustomLoader(message: DeviceConstants.loadingDevices),
                 );
               } else if (state is DeviceManagementError) {
                 return Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(32),
+                    padding: const EdgeInsets.all(24),
                     child: Column(
                       children: [
-                        const Icon(Icons.error_outline_rounded, size: 48, color: Color(0xFFEF4444)),
-                        const SizedBox(height: 16),
+                        const Icon(Icons.error_outline_rounded, size: 42, color: Color(0xFFEF4444)),
+                        const SizedBox(height: 12),
                         Text(state.message),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         ElevatedButton(
                           onPressed: () => context.read<DeviceManagementCubit>().fetchDevices(),
                           child: const Text(DeviceConstants.btnRetry),
@@ -1010,16 +955,16 @@ class _DeviceManagementViewState extends State<_DeviceManagementView> {
               } else if (state is DeviceManagementLoaded) {
                 if (state.displayedDevices.isEmpty) {
                   return Container(
-                    padding: const EdgeInsets.all(48),
+                    padding: const EdgeInsets.all(32),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
                     child: const Text(
-                      'No device records found.',
-                      style: TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+                      DeviceConstants.noRecordsFound,
+                      style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                     ),
                   );
                 }
@@ -1028,32 +973,58 @@ class _DeviceManagementViewState extends State<_DeviceManagementView> {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: state.displayedDevices.length + (state.isLoadingMore ? 1 : 0),
-                  separatorBuilder: (context, index) => const SizedBox(height: 4),
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     if (index == state.displayedDevices.length) {
                       return const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
-                          ),
-                        ),
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Center(child: CustomDualRingLoader(size: 36)),
                       );
                     }
 
                     final device = state.displayedDevices[index];
                     final isChecked = state.selectedDeviceIds.contains(device.id);
+                    final isSelectionMode = state.selectedDeviceIds.isNotEmpty;
 
-                    return _AnimatedDeviceCard(
-                      device: device,
-                      state: state,
-                      isChecked: isChecked,
-                      index: index,
-                      onEdit: () => _showAddEditDeviceDialog(context, state, device: device),
-                      onSwap: () => _showSwapDeviceDialog(context, device),
-                      onDelete: () => _showDeleteConfirmationDialog(context, [device.serialNumber]),
-                      onToggleBlock: (val) => _showBlockConfirmationDialog(context, device, val),
+                    return Dismissible(
+                      key: ValueKey('device_${device.id}_${device.serialNumber}'),
+                      direction: isSelectionMode
+                          ? DismissDirection.none
+                          : DismissDirection.endToStart,
+                      confirmDismiss: (_) => _confirmSwipeDelete(context, device),
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEF4444),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.delete_outline_rounded, color: Colors.white, size: 20),
+                            SizedBox(width: 6),
+                            Text(
+                              DeviceConstants.deleteBtn,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      child: _AnimatedDeviceCard(
+                        device: device,
+                        state: state,
+                        isChecked: isChecked,
+                        isSelectionMode: isSelectionMode,
+                        index: index,
+                        onEdit: () => _showAddEditDeviceDialog(context, state, device: device),
+                        onSwap: () => _showSwapDeviceDialog(context, device),
+                        onToggleBlock: (val) => _showBlockConfirmationDialog(context, device, val),
+                      ),
                     );
                   },
                 );
@@ -1061,7 +1032,7 @@ class _DeviceManagementViewState extends State<_DeviceManagementView> {
               return const SizedBox.shrink();
             },
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 16),
         ],
       ),
     );
@@ -1094,7 +1065,10 @@ class _AddEditDeviceDialogContentState extends State<_AddEditDeviceDialogContent
   StoreItemModel? _selectedStore;
   ModelItemModel? _selectedModel;
   List<String> _selectedAcquirerIds = [];
+  List<StoreItemModel> _merchantStores = [];
+  bool _isLoadingStores = false;
   bool _isSubmitting = false;
+  String? _submitError;
 
   @override
   void initState() {
@@ -1104,18 +1078,86 @@ class _AddEditDeviceDialogContentState extends State<_AddEditDeviceDialogContent
     _terminalCtrl = TextEditingController(text: device?.terminalId ?? '');
     _selectedAcquirerIds = List<String>.from(device?.acquirerIds ?? []);
 
-    if (widget.device != null) {
+    if (device != null) {
       final state = widget.initialState;
-      final mMatches = state.merchants.where((m) => m.id == device!.merchantId || m.name == device.merchantName);
+      final mMatches = state.merchants.where(
+        (m) => m.id == device.merchantId || m.name == device.merchantName,
+      );
       if (mMatches.isNotEmpty) _selectedMerchant = mMatches.first;
 
-      final mdMatches = state.models.where((m) => m.id == device!.modelId || m.name == device.modelName);
+      final mdMatches = state.models.where(
+        (m) => m.id == device.modelId || m.name == device.modelName,
+      );
       if (mdMatches.isNotEmpty) _selectedModel = mdMatches.first;
 
+      if (device.storeId.isNotEmpty || device.storeName.isNotEmpty) {
+        _selectedStore = StoreItemModel(
+          id: device.storeId,
+          name: device.storeName,
+          merchantId: device.merchantId,
+          merchantName: device.merchantName,
+        );
+      }
+
       if (_selectedMerchant != null) {
-        widget.parentContext.read<DeviceManagementCubit>().fetchStoresForMerchant(_selectedMerchant!.id);
+        _loadStoresForMerchant(
+          _selectedMerchant!.id,
+          preselectDevice: device,
+        );
       }
     }
+  }
+
+  Future<void> _loadStoresForMerchant(
+    String merchantId, {
+    DeviceItemModel? preselectDevice,
+  }) async {
+    setState(() => _isLoadingStores = true);
+    final stores = await widget.parentContext
+        .read<DeviceManagementCubit>()
+        .fetchStoresForMerchant(merchantId);
+    if (!mounted || _selectedMerchant?.id != merchantId) return;
+
+    StoreItemModel? matchedStore;
+    final targetId = preselectDevice?.storeId ?? _selectedStore?.id ?? '';
+    final targetName =
+        (preselectDevice?.storeName ?? _selectedStore?.name ?? '')
+            .trim()
+            .toLowerCase();
+
+    for (final store in stores) {
+      if (targetId.isNotEmpty && store.id == targetId) {
+        matchedStore = store;
+        break;
+      }
+    }
+    if (matchedStore == null && targetName.isNotEmpty) {
+      for (final store in stores) {
+        if (store.name.trim().toLowerCase() == targetName) {
+          matchedStore = store;
+          break;
+        }
+      }
+    }
+
+    setState(() {
+      _merchantStores = stores;
+      if (preselectDevice != null) {
+        _selectedStore = matchedStore ?? _selectedStore;
+      } else if (_selectedStore != null && matchedStore != null) {
+        _selectedStore = matchedStore;
+      }
+      _isLoadingStores = false;
+    });
+  }
+
+  AcquirerItemModel? get _selectedAcquirer {
+    if (_selectedAcquirerIds.isEmpty) return null;
+    final targetId = _selectedAcquirerIds.first;
+    for (final acq in widget.initialState.acquirers) {
+      if (acq.id == targetId) return acq;
+    }
+    return null;
   }
 
   @override
@@ -1126,7 +1168,6 @@ class _AddEditDeviceDialogContentState extends State<_AddEditDeviceDialogContent
   }
 
   void _dismissKeyboardAndPop() {
-    FocusScope.of(context).unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).pop();
   }
@@ -1135,12 +1176,13 @@ class _AddEditDeviceDialogContentState extends State<_AddEditDeviceDialogContent
     return InputDecoration(
       labelText: label,
       hintText: hintText,
+      isDense: true,
       prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 18, color: const Color(0xFF64748B)) : null,
       labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12, fontWeight: FontWeight.w500),
       hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
       filled: true,
       fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: Color(0xFFE2E8F0), width: 1),
@@ -1151,7 +1193,7 @@ class _AddEditDeviceDialogContentState extends State<_AddEditDeviceDialogContent
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+        borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -1167,351 +1209,649 @@ class _AddEditDeviceDialogContentState extends State<_AddEditDeviceDialogContent
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.device != null;
+    final cubit = widget.parentContext.read<DeviceManagementCubit>();
 
-    return PopScope(
-      onPopInvokedWithResult: (didPop, result) {
-        FocusScope.of(context).unfocus();
-        FocusManager.instance.primaryFocus?.unfocus();
-      },
-      child: Dialog(
-        backgroundColor: const Color(0xFFF8FAFC),
-        surfaceTintColor: const Color(0xFFF8FAFC),
-        elevation: 12,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 580),
-          padding: const EdgeInsets.all(24),
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Form(
-              key: _formKey,
-              autovalidateMode: AutovalidateMode.disabled,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Dialog Header
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF2563EB).withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(12),
+    return _DeviceBottomSheetFrame(
+      icon: Icons.point_of_sale_rounded,
+      title: isEdit ? DeviceConstants.editModalTitle : DeviceConstants.addModalTitle,
+      subtitle: DeviceConstants.modalSubtitle,
+      maxHeightFactor: 0.88,
+      onClose: _isSubmitting ? null : _dismissKeyboardAndPop,
+      child: Form(
+        key: _formKey,
+        autovalidateMode: AutovalidateMode.disabled,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+
+                    // Row 1: Serial Number & Terminal ID
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _serialCtrl,
+                            autovalidateMode: AutovalidateMode.onUserInteraction,
+                            decoration: _dialogInputDecoration(
+                              DeviceConstants.serialNumberLabel,
+                              prefixIcon: Icons.qr_code_scanner_rounded,
+                              hintText: DeviceConstants.hintSerialNumber,
                             ),
-                            child: const Icon(
-                              Icons.point_of_sale_rounded,
-                              color: Color(0xFF2563EB),
-                              size: 22,
-                            ),
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) {
+                                return 'Serial number is required';
+                              }
+                              if (val.trim().length < 3) {
+                                return 'Min 3 characters';
+                              }
+                              return null;
+                            },
                           ),
-                          const SizedBox(width: 12),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isEdit ? DeviceConstants.editModalTitle : DeviceConstants.addModalTitle,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.3,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              const Text(
-                                'Configure POS terminal hardware and merchant mapping',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      IconButton(
-                        onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
-                        icon: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.close, size: 18, color: Color(0xFF64748B)),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  const Divider(color: Color(0xFFE2E8F0), height: 1),
-                  const SizedBox(height: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _terminalCtrl,
+                            maxLength: 8,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            autovalidateMode: AutovalidateMode.onUserInteraction,
+                            decoration: _dialogInputDecoration(
+                              DeviceConstants.terminalIdLabel,
+                              prefixIcon: Icons.pin_rounded,
+                              hintText: DeviceConstants.hintTerminalId,
+                            ).copyWith(counterText: ''),
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) {
+                                return 'Terminal ID required';
+                              }
+                              if (val.trim().length != 8) {
+                                return 'Must be 8 digits';
+                              }
+                              return null;
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
 
-                  // Row 1: Serial Number & Terminal ID
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _serialCtrl,
-                          autovalidateMode: AutovalidateMode.onUserInteraction,
-                          decoration: _dialogInputDecoration(
-                            DeviceConstants.serialNumberLabel,
-                            prefixIcon: Icons.qr_code_scanner_rounded,
-                            hintText: DeviceConstants.hintSerialNumber,
-                          ),
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) {
-                              return 'Serial number is required';
-                            }
-                            if (val.trim().length < 3) {
-                              return 'Must be at least 3 characters';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _terminalCtrl,
-                          maxLength: 8,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                          autovalidateMode: AutovalidateMode.onUserInteraction,
-                          decoration: _dialogInputDecoration(
-                            DeviceConstants.terminalIdLabel,
-                            prefixIcon: Icons.pin_rounded,
-                            hintText: DeviceConstants.hintTerminalId,
-                          ).copyWith(counterText: ''),
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) {
-                              return 'Terminal ID is required';
-                            }
-                            if (val.trim().length != 8) {
-                              return 'Must be exactly 8 digits';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Row 2: Acquirer Dropdown
-                  DropdownButtonFormField<String>(
-                    initialValue: _selectedAcquirerIds.isNotEmpty ? _selectedAcquirerIds.first : null,
-                    decoration: _dialogInputDecoration(
-                      DeviceConstants.acquirerLabel,
+                    // Acquirer Bottom Sheet Picker
+                    _PickerBottomSheetField<AcquirerItemModel>(
+                      label: DeviceConstants.acquirerLabel,
                       prefixIcon: Icons.account_balance_outlined,
+                      sheetTitle: DeviceConstants.selectAcquirerTitle,
+                      value: _selectedAcquirer,
+                      items: widget.initialState.acquirers,
+                      labelBuilder: (acq) =>
+                          acq.ppName.isNotEmpty ? acq.ppName : acq.id,
+                      isSameItem: (a, b) => a.id == b.id,
+                      onSelected: (acq) {
+                        setState(() => _selectedAcquirerIds = [acq.id]);
+                      },
                     ),
-                    items: widget.initialState.acquirers.map((acq) {
-                      return DropdownMenuItem(
-                        value: acq.id,
-                        child: Text(acq.ppName.isNotEmpty ? acq.ppName : acq.id, style: const TextStyle(fontSize: 13)),
-                      );
-                    }).toList(),
-                    onChanged: (val) {
-                      if (val != null) {
-                        setState(() => _selectedAcquirerIds = [val]);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 14),
+                    const SizedBox(height: 12),
 
-                  // Row 3: Merchant & Store Dropdowns
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<MerchantItemModel>(
-                          initialValue: _selectedMerchant,
-                          decoration: _dialogInputDecoration(
-                            DeviceConstants.merchantLabel,
-                            prefixIcon: Icons.storefront_outlined,
-                          ),
-                          items: widget.initialState.merchants.map((m) {
-                            return DropdownMenuItem(
-                              value: m,
-                              child: Text(m.name, style: const TextStyle(fontSize: 13)),
-                            );
-                          }).toList(),
-                          validator: (val) => val == null ? 'Merchant required' : null,
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() {
-                                _selectedMerchant = val;
-                                _selectedStore = null;
-                              });
-                              widget.parentContext.read<DeviceManagementCubit>().fetchStoresForMerchant(val.id);
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: DropdownButtonFormField<StoreItemModel>(
-                          initialValue: _selectedStore,
-                          decoration: _dialogInputDecoration(
-                            DeviceConstants.storeLabel,
-                            prefixIcon: Icons.store_rounded,
-                          ),
-                          items: widget.initialState.merchantStores.map((st) {
-                            return DropdownMenuItem(
-                              value: st,
-                              child: Text(st.name, style: const TextStyle(fontSize: 13)),
-                            );
-                          }).toList(),
-                          validator: (val) => val == null ? 'Store required' : null,
-                          onChanged: (val) {
-                            setState(() => _selectedStore = val);
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
+                    // Merchant Bottom Sheet Picker
+                    _PickerBottomSheetField<MerchantItemModel>(
+                      label: DeviceConstants.merchantLabel,
+                      prefixIcon: Icons.storefront_outlined,
+                      sheetTitle: DeviceConstants.selectMerchantTitle,
+                      value: _selectedMerchant,
+                      items: widget.initialState.merchants,
+                      labelBuilder: (m) => m.name,
+                      subtitleBuilder: (m) =>
+                          m.merchantGivenId.isNotEmpty ? m.merchantGivenId : null,
+                      isSameItem: (a, b) => a.id == b.id,
+                      validator: (val) => val == null ? 'Merchant required' : null,
+                      onSelected: (m) {
+                        setState(() {
+                          _selectedMerchant = m;
+                          _selectedStore = null;
+                          _merchantStores = [];
+                        });
+                        _loadStoresForMerchant(m.id);
+                      },
+                    ),
+                    const SizedBox(height: 12),
 
-                  // Row 4: Device Model Dropdown
-                  DropdownButtonFormField<ModelItemModel>(
-                    initialValue: _selectedModel,
-                    decoration: _dialogInputDecoration(
-                      DeviceConstants.deviceModelLabel,
+                    // Store Bottom Sheet Picker
+                    _PickerBottomSheetField<StoreItemModel>(
+                      label: DeviceConstants.storeLabel,
+                      prefixIcon: Icons.store_rounded,
+                      sheetTitle: DeviceConstants.selectStoreTitle,
+                      value: _selectedStore,
+                      items: _merchantStores,
+                      isLoading: _isLoadingStores,
+                      enabled: _selectedMerchant != null,
+                      hintText: _selectedMerchant == null
+                          ? DeviceConstants.selectMerchantFirstHint
+                          : (_isLoadingStores
+                              ? DeviceConstants.loadingStoresHint
+                              : null),
+                      labelBuilder: (st) => st.name,
+                      subtitleBuilder: (st) =>
+                          st.locality.isNotEmpty ? st.locality : null,
+                      isSameItem: (a, b) => a.id == b.id,
+                      validator: (val) => val == null ? 'Store required' : null,
+                      onSelected: (st) {
+                        setState(() => _selectedStore = st);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Device Model Bottom Sheet Picker
+                    _PickerBottomSheetField<ModelItemModel>(
+                      label: DeviceConstants.deviceModelLabel,
                       prefixIcon: Icons.devices_other_rounded,
+                      sheetTitle: DeviceConstants.selectModelTitle,
+                      value: _selectedModel,
+                      items: widget.initialState.models,
+                      labelBuilder: (md) => md.name,
+                      subtitleBuilder: (md) => md.oem.isNotEmpty ? md.oem : null,
+                      isSameItem: (a, b) => a.id == b.id,
+                      validator: (val) => val == null ? 'Model required' : null,
+                      onSelected: (md) {
+                        setState(() => _selectedModel = md);
+                      },
                     ),
-                    items: widget.initialState.models.map((md) {
-                      return DropdownMenuItem(
-                        value: md,
-                        child: Text(md.name, style: const TextStyle(fontSize: 13)),
-                      );
-                    }).toList(),
-                    validator: (val) => val == null ? 'Model required' : null,
-                    onChanged: (val) {
-                      setState(() => _selectedModel = val);
-                    },
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Action Buttons (Cancel & Submit)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      OutlinedButton(
-                        onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF475569),
-                          side: const BorderSide(color: Color(0xFFCBD5E1)),
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                    if (_submitError != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFFCA5A5)),
+                        ),
+                        child: Text(
+                          _submitError!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF991B1B),
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
-                        child: const Text(
-                          DeviceConstants.cancelBtn,
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      ElevatedButton(
-                        onPressed: _isSubmitting
-                            ? null
-                            : () async {
-                                if (!_formKey.currentState!.validate()) return;
-                                setState(() => _isSubmitting = true);
-
-                                final payload = {
-                                  'serialNumber': _serialCtrl.text.trim(),
-                                  'terminalId': _terminalCtrl.text.trim(),
-                                  'merchantId': _selectedMerchant!.id,
-                                  'merchantName': _selectedMerchant!.name,
-                                  'storeId': _selectedStore!.id,
-                                  'storeName': _selectedStore!.name,
-                                  'modelId': _selectedModel?.id ?? (widget.device?.modelId ?? ''),
-                                  'modelName': _selectedModel?.name ?? (widget.device?.modelName ?? ''),
-                                  'acquirerIds': _selectedAcquirerIds.isNotEmpty
-                                      ? _selectedAcquirerIds
-                                      : (widget.device?.acquirerIds ?? []),
-                                  'status': widget.device?.status ?? 'ACTIVE',
-                                };
-
-                                final cubit = widget.parentContext.read<DeviceManagementCubit>();
-                                final success = isEdit
-                                    ? await cubit.updateDeviceDetails(widget.device!.id, payload)
-                                    : await cubit.createDevice(payload);
-
-                                if (context.mounted) {
-                                  _dismissKeyboardAndPop();
-                                  ScaffoldMessenger.of(widget.parentContext).showSnackBar(
-                                    SnackBar(
-                                      content: Row(
-                                        children: [
-                                          Icon(
-                                            success ? Icons.check_circle_rounded : Icons.error_outline_rounded,
-                                            color: Colors.white,
-                                            size: 20,
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Text(
-                                            success
-                                                ? (isEdit
-                                                    ? 'Device details update successfully'
-                                                    : 'Device is added Successfully')
-                                                : 'Failed to save device',
-                                            style: const TextStyle(fontWeight: FontWeight.w600),
-                                          ),
-                                        ],
-                                      ),
-                                      backgroundColor: success
-                                          ? const Color(0xFF10B981)
-                                          : const Color(0xFFEF4444),
-                                      behavior: SnackBarBehavior.floating,
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                    ),
-                                  );
-                                }
-                              },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2563EB),
-                          foregroundColor: Colors.white,
-                          elevation: 2,
-                          shadowColor: const Color(0xFF2563EB).withValues(alpha: 0.3),
-                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: _isSubmitting
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                                ),
-                              )
-                            : Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(isEdit ? Icons.save_rounded : Icons.add_rounded, size: 18),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    DeviceConstants.submitBtn,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
                       ),
                     ],
-                  ),
-                ],
+                    const SizedBox(height: 20),
+
+                    // Action Buttons (Cancel & Submit)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        OutlinedButton(
+                          onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF475569),
+                            side: const BorderSide(color: Color(0xFFCBD5E1)),
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: const Text(
+                            DeviceConstants.cancelBtn,
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        ElevatedButton(
+                          onPressed: _isSubmitting
+                              ? null
+                              : () async {
+                                  if (!_formKey.currentState!.validate()) return;
+                                  setState(() {
+                                    _isSubmitting = true;
+                                    _submitError = null;
+                                  });
+
+                                  final messenger = ScaffoldMessenger.of(widget.parentContext);
+                                  final payload = {
+                                    'serialNumber': _serialCtrl.text.trim(),
+                                    'storeId': _selectedStore!.id,
+                                    'storeName': _selectedStore!.name,
+                                    'modelName': _selectedModel?.name ?? (widget.device?.modelName ?? ''),
+                                    'modelId': _selectedModel?.id ?? (widget.device?.modelId ?? ''),
+                                    'acquirerIds': _selectedAcquirerIds.isNotEmpty
+                                        ? _selectedAcquirerIds
+                                        : (widget.device?.acquirerIds ?? []),
+                                    'terminalId': _terminalCtrl.text.trim(),
+                                    'merchantName': _selectedMerchant!.name,
+                                    'merchantId': _selectedMerchant!.id,
+                                    'status': (widget.device?.status.isNotEmpty ?? false)
+                                        ? widget.device!.status
+                                        : 'ACTIVE',
+                                  };
+
+                                  final result = isEdit
+                                      ? await cubit.updateDeviceDetails(widget.device!.id, payload)
+                                      : await cubit.createDevice(payload);
+
+                                  if (!mounted) return;
+                                  if (result.success) {
+                                    _dismissKeyboardAndPop();
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.check_circle_rounded,
+                                              color: Colors.white,
+                                              size: 20,
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                result.message.isNotEmpty
+                                                    ? result.message
+                                                    : (isEdit
+                                                        ? DeviceConstants.deviceUpdatedSuccess
+                                                        : DeviceConstants.deviceCreatedSuccess),
+                                                style: const TextStyle(fontWeight: FontWeight.w600),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        backgroundColor: const Color(0xFF10B981),
+                                        behavior: SnackBarBehavior.floating,
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                    );
+                                  } else {
+                                    setState(() {
+                                      _isSubmitting = false;
+                                      _submitError = result.message.isNotEmpty
+                                          ? result.message
+                                          : DeviceConstants.deviceSaveFailed;
+                                    });
+                                  }
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.primaryBlue,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+          child: _isSubmitting
+              ? const CustomDualRingLoader(size: 20, onDarkBackground: true)
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(isEdit ? Icons.save_rounded : Icons.add_rounded, size: 17),
+                    const SizedBox(width: 6),
+                    const Text(
+                      DeviceConstants.submitBtn,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+    );
+  }
+}
+
+class _PickerBottomSheetField<T> extends StatelessWidget {
+  final String label;
+  final IconData prefixIcon;
+  final String sheetTitle;
+  final T? value;
+  final List<T> items;
+  final String Function(T item) labelBuilder;
+  final String? Function(T item)? subtitleBuilder;
+  final bool Function(T a, T b)? isSameItem;
+  final String? hintText;
+  final bool isLoading;
+  final bool enabled;
+  final FormFieldValidator<T>? validator;
+  final ValueChanged<T> onSelected;
+
+  const _PickerBottomSheetField({
+    required this.label,
+    required this.prefixIcon,
+    required this.sheetTitle,
+    required this.value,
+    required this.items,
+    required this.labelBuilder,
+    required this.onSelected,
+    this.subtitleBuilder,
+    this.isSameItem,
+    this.hintText,
+    this.isLoading = false,
+    this.enabled = true,
+    this.validator,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final displayText = value != null ? labelBuilder(value as T) : '';
+
+    return FormField<T>(
+      validator: (_) => validator?.call(value),
+      builder: (field) {
+        return InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: (!enabled || isLoading)
+              ? null
+              : () async {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  final picked = await showModalBottomSheet<T>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    backgroundColor: Colors.transparent,
+                    sheetAnimationStyle: const AnimationStyle(
+                      duration: Duration(milliseconds: 300),
+                      reverseDuration: Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                    ),
+                    builder: (_) => _OptionPickerBottomSheet<T>(
+                      title: sheetTitle,
+                      icon: prefixIcon,
+                      items: items,
+                      selectedItem: value,
+                      labelBuilder: labelBuilder,
+                      subtitleBuilder: subtitleBuilder,
+                      isSameItem: isSameItem,
+                    ),
+                  );
+                  if (picked != null) {
+                    field.didChange(picked);
+                    onSelected(picked);
+                  }
+                },
+          child: InputDecorator(
+            isEmpty: displayText.isEmpty && (hintText == null || hintText!.isEmpty),
+            decoration: InputDecoration(
+              labelText: label,
+              isDense: true,
+              errorText: field.errorText,
+              prefixIcon: Icon(
+                prefixIcon,
+                size: 18,
+                color: enabled ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+              ),
+              suffixIcon: isLoading
+                  ? const Padding(
+                      padding: EdgeInsets.all(10),
+                      child: CustomDualRingLoader(size: 20),
+                    )
+                  : Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: enabled
+                          ? const Color(0xFF64748B)
+                          : const Color(0xFFCBD5E1),
+                    ),
+              labelStyle: const TextStyle(
+                color: Color(0xFF64748B),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+              filled: true,
+              fillColor: enabled ? Colors.white : const Color(0xFFF1F5F9),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              errorBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFEF4444)),
               ),
             ),
+            child: Text(
+              displayText.isNotEmpty ? displayText : (hintText ?? ''),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                color: displayText.isNotEmpty
+                    ? const Color(0xFF0F172A)
+                    : const Color(0xFF94A3B8),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _OptionPickerBottomSheet<T> extends StatefulWidget {
+  final String title;
+  final IconData icon;
+  final List<T> items;
+  final T? selectedItem;
+  final String Function(T item) labelBuilder;
+  final String? Function(T item)? subtitleBuilder;
+  final bool Function(T a, T b)? isSameItem;
+
+  const _OptionPickerBottomSheet({
+    required this.title,
+    required this.icon,
+    required this.items,
+    required this.selectedItem,
+    required this.labelBuilder,
+    this.subtitleBuilder,
+    this.isSameItem,
+  });
+
+  @override
+  State<_OptionPickerBottomSheet<T>> createState() =>
+      _OptionPickerBottomSheetState<T>();
+}
+
+class _OptionPickerBottomSheetState<T> extends State<_OptionPickerBottomSheet<T>> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  bool _isSelected(T item) {
+    final current = widget.selectedItem;
+    if (current == null) return false;
+    return widget.isSameItem?.call(item, current) ?? (item == current);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.72;
+    final q = _query.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? widget.items
+        : widget.items.where((item) {
+            final label = widget.labelBuilder(item).toLowerCase();
+            final sub = widget.subtitleBuilder?.call(item)?.toLowerCase() ?? '';
+            return label.contains(q) || sub.contains(q);
+          }).toList();
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        constraints: BoxConstraints(maxWidth: 580, maxHeight: maxSheetHeight),
+        decoration: const BoxDecoration(
+          color: Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 14, 10),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryBlue.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(widget.icon, color: AppTheme.primaryBlue, size: 18),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        widget.title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.close, size: 20, color: Color(0xFF64748B)),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              if (widget.items.length > 5)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                  child: TextField(
+                    controller: _searchCtrl,
+                    onChanged: (val) => setState(() => _query = val),
+                    decoration: InputDecoration(
+                      hintText: DeviceConstants.searchOptionsHint,
+                      hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF64748B)),
+                      filled: true,
+                      fillColor: Colors.white,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: AppTheme.primaryBlue),
+                      ),
+                    ),
+                  ),
+                ),
+              const Divider(color: Color(0xFFE2E8F0), height: 1),
+              if (filtered.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 28, horizontal: 18),
+                  child: Text(
+                    DeviceConstants.noOptionsFound,
+                    style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
+                    itemBuilder: (context, index) {
+                      final item = filtered[index];
+                      final selected = _isSelected(item);
+                      final subtitle = widget.subtitleBuilder?.call(item);
+
+                      return Material(
+                        color: selected ? const Color(0xFFEFF6FF) : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => Navigator.of(context).pop(item),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: selected
+                                    ? AppTheme.primaryBlue
+                                    : const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        widget.labelBuilder(item),
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: selected
+                                              ? FontWeight.w700
+                                              : FontWeight.w600,
+                                          color: selected
+                                              ? AppTheme.primaryBlue
+                                              : const Color(0xFF0F172A),
+                                        ),
+                                      ),
+                                      if (subtitle != null && subtitle.isNotEmpty) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          subtitle,
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                if (selected)
+                                  const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: AppTheme.primaryBlue,
+                                    size: 20,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -1524,20 +1864,20 @@ class _AnimatedDeviceCard extends StatefulWidget {
   final DeviceItemModel device;
   final DeviceManagementLoaded state;
   final bool isChecked;
+  final bool isSelectionMode;
   final int index;
   final VoidCallback onEdit;
   final VoidCallback onSwap;
-  final VoidCallback onDelete;
   final ValueChanged<bool> onToggleBlock;
 
   const _AnimatedDeviceCard({
     required this.device,
     required this.state,
     required this.isChecked,
+    required this.isSelectionMode,
     required this.index,
     required this.onEdit,
     required this.onSwap,
-    required this.onDelete,
     required this.onToggleBlock,
   });
 
@@ -1577,6 +1917,7 @@ class _AnimatedDeviceCardState extends State<_AnimatedDeviceCard> with SingleTic
     final device = widget.device;
     final state = widget.state;
     final isChecked = widget.isChecked;
+    final isSelectionMode = widget.isSelectionMode;
     final visibleCols = state.visibleColumns;
 
     final showSerial = visibleCols.contains('Serial Number');
@@ -1586,909 +1927,876 @@ class _AnimatedDeviceCardState extends State<_AnimatedDeviceCard> with SingleTic
     final showCreatedDate = visibleCols.contains('Created Date');
     final showBlockStatus = visibleCols.contains('Block Status');
 
+    final metaItems = <_DeviceMetaItem>[
+      if (showTerminal && device.terminalId.isNotEmpty)
+        _DeviceMetaItem(
+          icon: Icons.tag_rounded,
+          label: DeviceConstants.tidShortLabel,
+          value: device.terminalId,
+        ),
+      if (showModel && device.modelName.isNotEmpty)
+        _DeviceMetaItem(
+          icon: Icons.devices_other_rounded,
+          label: DeviceConstants.modelShortLabel,
+          value: device.modelName,
+        ),
+      if (device.merchantName.isNotEmpty)
+        _DeviceMetaItem(
+          icon: Icons.storefront_outlined,
+          label: DeviceConstants.merchantShortLabel,
+          value: device.merchantName,
+        ),
+    ];
+
     return FadeTransition(
       opacity: _fadeAnimation,
       child: SlideTransition(
         position: _slideAnimation,
         child: Container(
-          margin: const EdgeInsets.only(bottom: 14),
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(8),
+            color: isChecked ? const Color(0xFFF0F7FF) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: isChecked
-                  ? const Color(0xFF2563EB)
-                  : const Color(0xFFD1D5DB),
+              color: isChecked ? AppTheme.primaryBlue : const Color(0xFFE2E8F0),
               width: isChecked ? 1.5 : 1,
             ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () {
-                Navigator.of(context).pushNamed(
-                  AppRoutes.deviceDetail,
-                  arguments: device,
-                );
-              },
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // =========================================================
-                    // TOP SECTION
-                    // =========================================================
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        // Checkbox
-                        SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: Checkbox(
-                            value: isChecked,
-                            activeColor: const Color(0xFF374151),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(3),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onLongPress: () {
+                  HapticFeedback.selectionClick();
+                  context
+                      .read<DeviceManagementCubit>()
+                      .toggleDeviceSelection(device.id);
+                },
+                onTap: () {
+                  if (isSelectionMode) {
+                    context
+                        .read<DeviceManagementCubit>()
+                        .toggleDeviceSelection(device.id);
+                  } else {
+                    Navigator.of(context).pushNamed(
+                      AppRoutes.deviceDetail,
+                      arguments: device,
+                    );
+                  }
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          if (isSelectionMode) ...[
+                            Icon(
+                              isChecked
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              size: 20,
+                              color: isChecked
+                                  ? AppTheme.primaryBlue
+                                  : const Color(0xFF94A3B8),
                             ),
-                            side: const BorderSide(
-                              color: Color(0xFF9CA3AF),
-                              width: 1.5,
+                            const SizedBox(width: 8),
+                          ],
+                          _DeviceLogoThumbnail(
+                            modelLogoUrl: _resolveDeviceModelLogoUrl(
+                              device,
+                              state,
                             ),
-                            onChanged: (val) {
-                              context
-                                  .read<DeviceManagementCubit>()
-                                  .toggleDeviceSelection(device.id);
-                            },
                           ),
-                        ),
-
-                        const SizedBox(width: 10),
-
-                        // Device Image
-                        Image.network(
-                          DeviceDetailConstants.deviceIconNetworkUrl,
-                          height: 38,
-                          width: 38,
-                          fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) {
-                            return Container(
-                              width: 38,
-                              height: 38,
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF3F4F6),
-                                borderRadius: BorderRadius.circular(4),
-                                border: Border.all(
-                                  color: const Color(0xFFE5E7EB),
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.point_of_sale_outlined,
-                                color: Color(0xFF4B5563),
-                                size: 20,
-                              ),
-                            );
-                          },
-                        ),
-
-                        const SizedBox(width: 12),
-
-                        // =====================================================
-                        // DEVICE INFORMATION
-                        // =====================================================
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (showSerial)
-                                Text(
-                                  device.serialNumber.isNotEmpty
-                                      ? device.serialNumber
-                                      : '-',
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF1F2937),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (showSerial) ...[
+                                  const Text(
+                                    DeviceConstants.serialTitle,
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.5,
+                                      color: Color(0xFF94A3B8),
+                                    ),
                                   ),
-                                ),
-
-                              const SizedBox(height: 6),
-
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 4,
-                                children: [
-                                  // Terminal ID
-                                  if (showTerminal &&
-                                      device.terminalId.isNotEmpty)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFF9FAFB),
-                                        border: Border.all(
-                                          color: const Color(0xFFD1D5DB),
-                                        ),
-                                        borderRadius: BorderRadius.circular(3),
-                                      ),
-                                      child: Text(
-                                        'TID: ${device.terminalId}',
-                                        style: const TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w500,
-                                          color: Color(0xFF4B5563),
-                                        ),
-                                      ),
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    device.serialNumber.isNotEmpty
+                                        ? device.serialNumber
+                                        : '-',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF0F172A),
                                     ),
-
-                                  // Model
-                                  if (showModel &&
-                                      device.modelName.isNotEmpty)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFF9FAFB),
-                                        border: Border.all(
-                                          color: const Color(0xFFD1D5DB),
-                                        ),
-                                        borderRadius: BorderRadius.circular(3),
-                                      ),
-                                      child: Text(
-                                        device.modelName,
-                                        style: const TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w500,
-                                          color: Color(0xFF4B5563),
-                                        ),
-                                      ),
-                                    ),
-
-                                  // Merchant
-                                  if (device.merchantName.isNotEmpty)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFF9FAFB),
-                                        border: Border.all(
-                                          color: const Color(0xFFD1D5DB),
-                                        ),
-                                        borderRadius: BorderRadius.circular(3),
-                                      ),
-                                      child: Text(
-                                        device.merchantName,
-                                        style: const TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w500,
-                                          color: Color(0xFF4B5563),
-                                        ),
-                                      ),
-                                    ),
+                                  ),
                                 ],
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-
-                        const SizedBox(width: 12),
-
-                        // =====================================================
-                        // STATUS
-                        // =====================================================
-                        if (showStatus)
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  border: Border.all(
+                          const SizedBox(width: 8),
+                          if (showStatus)
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
                                     color: device.isBlocked
-                                        ? const Color(0xFFE5B4B4)
-                                        : const Color(0xFFA7C9B5),
+                                        ? const Color(0xFFFEF2F2)
+                                        : const Color(0xFFF0FDF4),
+                                    border: Border.all(
+                                      color: device.isBlocked
+                                          ? const Color(0xFFFECACA)
+                                          : const Color(0xFFBBF7D0),
+                                    ),
+                                    borderRadius: BorderRadius.circular(8),
                                   ),
-                                  borderRadius: BorderRadius.circular(3),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: 5,
+                                        height: 5,
+                                        decoration: BoxDecoration(
+                                          color: device.isBlocked
+                                              ? const Color(0xFFEF4444)
+                                              : const Color(0xFF16A34A),
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        device.status,
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: device.isBlocked
+                                              ? const Color(0xFFB91C1C)
+                                              : const Color(0xFF15803D),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 6,
-                                      height: 6,
-                                      decoration: BoxDecoration(
-                                        color: device.isBlocked
-                                            ? const Color(0xFFB91C1C)
-                                            : const Color(0xFF15803D),
-                                        shape: BoxShape.circle,
+                                if (showBlockStatus) ...[
+                                  const SizedBox(height: 2),
+                                  SizedBox(
+                                    height: 24,
+                                    child: Transform.scale(
+                                      scale: 0.68,
+                                      alignment: Alignment.centerRight,
+                                      child: Switch(
+                                        value: device.isBlocked,
+                                        activeTrackColor: const Color(0xFFEF4444),
+                                        onChanged: widget.onToggleBlock,
                                       ),
                                     ),
-                                    const SizedBox(width: 5),
-                                    Text(
-                                      device.status,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: device.isBlocked
-                                            ? const Color(0xFF991B1B)
-                                            : const Color(0xFF166534),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              if (showBlockStatus) ...[
-                                const SizedBox(height: 6),
-                                Transform.scale(
-                                  scale: 0.75,
-                                  child: Switch(
-                                    value: device.isBlocked,
-                                    activeTrackColor:
-                                    const Color(0xFF6B7280),
-                                    onChanged: widget.onToggleBlock,
                                   ),
+                                ],
+                              ],
+                            ),
+                        ],
+                      ),
+                      if (metaItems.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Row(
+                            children: [
+                              for (int i = 0; i < metaItems.length; i++) ...[
+                                if (i > 0)
+                                  Container(
+                                    width: 1,
+                                    height: 22,
+                                    margin: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                    color: const Color(0xFFE2E8F0),
+                                  ),
+                                Expanded(
+                                  child: _DeviceMetaCell(item: metaItems[i]),
                                 ),
                               ],
                             ],
                           ),
+                        ),
                       ],
-                    ),
-
-                    const SizedBox(height: 14),
-
-                    // =========================================================
-                    // DIVIDER
-                    // =========================================================
-                    const Divider(
-                      color: Color(0xFFE5E7EB),
-                      height: 1,
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    // =========================================================
-                    // BOTTOM SECTION
-                    // =========================================================
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        // -----------------------------------------------------
-                        // DATE & TIME
-                        // -----------------------------------------------------
-                        if (showCreatedDate)
-                          Builder(
-                            builder: (context) {
-                              final dateParts =
-                              device.formattedCreatedDate.split('\n');
-
-                              final dateStr = dateParts.isNotEmpty
-                                  ? dateParts.first
-                                  : '';
-
-                              final timeStr = dateParts.length > 1
-                                  ? dateParts[1]
-                                  : '';
-
-                              return Column(
-                                crossAxisAlignment:
-                                CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    dateStr,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF374151),
-                                    ),
+                      const Divider(color: Color(0xFFF1F5F9), height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          if (showCreatedDate)
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.calendar_today_outlined,
+                                  size: 12,
+                                  color: Color(0xFF94A3B8),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  device.formattedCreatedDate.replaceAll('\n', ' '),
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xFF64748B),
                                   ),
-                                  if (timeStr.isNotEmpty) ...[
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      timeStr,
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        color: Color(0xFF6B7280),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              );
-                            },
+                                ),
+                              ],
+                            )
+                          else
+                            const SizedBox.shrink(),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _DeviceCardActionChip(
+                                icon: Icons.edit_note_rounded,
+                                label: DeviceConstants.editLabel,
+                                color: const Color(0xFF334155),
+                                backgroundColor: const Color(0xFFF8FAFC),
+                                borderColor: const Color(0xFFE2E8F0),
+                                onTap: widget.onEdit,
+                              ),
+                              const SizedBox(width: 6),
+                              _DeviceCardActionChip(
+                                icon: Icons.swap_horiz_rounded,
+                                label: DeviceConstants.swapLabel,
+                                color: const Color(0xFF334155),
+                                backgroundColor: const Color(0xFFF8FAFC),
+                                borderColor: const Color(0xFFE2E8F0),
+                                onTap: widget.onSwap,
+                              ),
+                            ],
                           ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-                        // -----------------------------------------------------
-                        // CLASSIC ACTION BAR
-                        // -----------------------------------------------------
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            // EDIT
-                            InkWell(
-                              onTap: widget.onEdit,
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 5,
-                                ),
-                                child: Text(
-                                  'Edit',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: Color(0xFF374151),
-                                  ),
+class _DeviceBottomSheetFrame extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final double maxHeightFactor;
+  final VoidCallback? onClose;
+  final Widget child;
+
+  const _DeviceBottomSheetFrame({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.child,
+    this.maxHeightFactor = 0.85,
+    this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final maxSheetHeight = MediaQuery.sizeOf(context).height * maxHeightFactor;
+
+    return PopScope(
+      onPopInvokedWithResult: (didPop, result) {
+        FocusManager.instance.primaryFocus?.unfocus();
+      },
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0.96, end: 1.0),
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          builder: (context, scale, sheetChild) {
+            return Transform.scale(
+              scale: scale,
+              alignment: Alignment.bottomCenter,
+              child: sheetChild,
+            );
+          },
+          child: Container(
+            constraints: BoxConstraints(maxWidth: 580, maxHeight: maxSheetHeight),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+                physics: const BouncingScrollPhysics(),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFCBD5E1),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryBlue.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(icon, color: AppTheme.primaryBlue, size: 20),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
+                                  color: Color(0xFF0F172A),
                                 ),
                               ),
-                            ),
-
-                            // Vertical Separator
-                            Container(
-                              height: 16,
-                              width: 1,
-                              color: const Color(0xFFD1D5DB),
-                            ),
-
-                            // SWAP
-                            InkWell(
-                              onTap: widget.onSwap,
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 5,
-                                ),
-                                child: Text(
-                                  'Swap',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: Color(0xFF374151),
-                                  ),
+                              const SizedBox(height: 2),
+                              Text(
+                                subtitle,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF64748B),
+                                  height: 1.3,
                                 ),
                               ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          onPressed: onClose,
+                          icon: Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
                             ),
-
-                            // Vertical Separator
-                            Container(
-                              height: 16,
-                              width: 1,
-                              color: const Color(0xFFD1D5DB),
+                            child: const Icon(
+                              Icons.close,
+                              size: 18,
+                              color: Color(0xFF64748B),
                             ),
-
-                            // DELETE
-                            InkWell(
-                              onTap: widget.onDelete,
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 5,
-                                ),
-                                child: Text(
-                                  'Delete',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: Color(0xFF991B1B),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 14),
+                    const Divider(color: Color(0xFFE2E8F0), height: 1),
+                    const SizedBox(height: 14),
+                    child,
                   ],
                 ),
               ),
             ),
           ),
         ),
-        // child: Container(
-        //   margin: const EdgeInsets.only(bottom: 14),
-        //   decoration: BoxDecoration(
-        //     color: Colors.white,
-        //     borderRadius: BorderRadius.circular(16),
-        //     border: Border.all(
-        //       color: isChecked ? const Color(0xFF2563EB) : const Color(0xFFE2E8F0),
-        //       width: isChecked ? 1.5 : 1,
-        //     ),
-        //     boxShadow: [
-        //       BoxShadow(
-        //         color: isChecked
-        //             ? const Color(0xFF2563EB).withValues(alpha: 0.08)
-        //             : const Color(0xFF0F172A).withValues(alpha: 0.04),
-        //         blurRadius: 16,
-        //         offset: const Offset(0, 4),
-        //       ),
-        //     ],
-        //   ),
-        //   child: Material(
-        //     color: Colors.transparent,
-        //     borderRadius: BorderRadius.circular(16),
-        //     child: InkWell(
-        //       borderRadius: BorderRadius.circular(16),
-        //       onTap: () {
-        //         Navigator.of(context).pushNamed(
-        //           AppRoutes.deviceDetail,
-        //           arguments: device,
-        //         );
-        //       },
-        //       child: Padding(
-        //         padding: const EdgeInsets.all(18),
-        //       child: Column(
-        //         crossAxisAlignment: CrossAxisAlignment.start,
-        //         children: [
-        //           // Top Row: Comfortable Checkbox, Zyro Device Network Image, Serial Number, Badges & Status
-        //           Row(
-        //             crossAxisAlignment: CrossAxisAlignment.center,
-        //             children: [
-        //               // Comfortable Checkbox
-        //               SizedBox(
-        //                 width: 26,
-        //                 height: 26,
-        //                 child: Checkbox(
-        //                   value: isChecked,
-        //                   activeColor: const Color(0xFF2563EB),
-        //                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-        //                   side: const BorderSide(color: Color(0xFFCBD5E1), width: 1.5),
-        //                   onChanged: (val) {
-        //                     context.read<DeviceManagementCubit>().toggleDeviceSelection(device.id);
-        //                   },
-        //                 ),
-        //               ),
-        //               const SizedBox(width: 10),
-        //
-        //               // Zyro Device Network Image
-        //               Image.network(
-        //                 DeviceDetailConstants.deviceIconNetworkUrl,
-        //                 height: 40,
-        //                 fit: BoxFit.contain,
-        //                 errorBuilder: (context, error, stackTrace) => Container(
-        //                   padding: const EdgeInsets.all(6),
-        //                   decoration: BoxDecoration(
-        //                     color: const Color(0xFFEFF6FF),
-        //                     borderRadius: BorderRadius.circular(8),
-        //                   ),
-        //                   child: const Icon(Icons.point_of_sale_rounded, color: Color(0xFF2563EB), size: 20),
-        //                 ),
-        //               ),
-        //               const SizedBox(width: 12),
-        //
-        //               // Serial Number & Identifiers
-        //               Expanded(
-        //                 child: Column(
-        //                   crossAxisAlignment: CrossAxisAlignment.start,
-        //                   children: [
-        //                     if (showSerial)
-        //                       Text(
-        //                         device.serialNumber.isNotEmpty ? device.serialNumber : '-',
-        //                         style: const TextStyle(
-        //                           fontSize: 16,
-        //                           fontWeight: FontWeight.bold,
-        //                           color: Color(0xFF0F172A),
-        //                           letterSpacing: -0.3,
-        //                         ),
-        //                       ),
-        //                     const SizedBox(height: 5),
-        //                     Wrap(
-        //                       spacing: 6,
-        //                       runSpacing: 4,
-        //                       children: [
-        //                         if (showTerminal && device.terminalId.isNotEmpty)
-        //                           Container(
-        //                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-        //                             decoration: BoxDecoration(
-        //                               color: const Color(0xFFEFF6FF),
-        //                               borderRadius: BorderRadius.circular(8),
-        //                               border: Border.all(color: const Color(0xFFBFDBFE)),
-        //                             ),
-        //                             child: Row(
-        //                               mainAxisSize: MainAxisSize.min,
-        //                               children: [
-        //                                 const Icon(Icons.pin_rounded, size: 12, color: Color(0xFF2563EB)),
-        //                                 const SizedBox(width: 3),
-        //                                 Text(
-        //                                   'TID: ${device.terminalId}',
-        //                                   style: const TextStyle(
-        //                                     fontSize: 11,
-        //                                     fontWeight: FontWeight.w700,
-        //                                     color: Color(0xFF2563EB),
-        //                                   ),
-        //                                 ),
-        //                               ],
-        //                             ),
-        //                           ),
-        //                         if (showModel && device.modelName.isNotEmpty)
-        //                           Container(
-        //                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-        //                             decoration: BoxDecoration(
-        //                               color: const Color(0xFFF8FAFC),
-        //                               borderRadius: BorderRadius.circular(8),
-        //                               border: Border.all(color: const Color(0xFFE2E8F0)),
-        //                             ),
-        //                             child: Row(
-        //                               mainAxisSize: MainAxisSize.min,
-        //                               children: [
-        //                                 const Icon(Icons.devices_rounded, size: 12, color: Color(0xFF64748B)),
-        //                                 const SizedBox(width: 4),
-        //                                 Text(
-        //                                   device.modelName,
-        //                                   style: const TextStyle(
-        //                                     fontSize: 11,
-        //                                     fontWeight: FontWeight.w600,
-        //                                     color: Color(0xFF475569),
-        //                                   ),
-        //                                 ),
-        //                               ],
-        //                             ),
-        //                           ),
-        //                         if (device.merchantName.isNotEmpty)
-        //                           Container(
-        //                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-        //                             decoration: BoxDecoration(
-        //                               color: const Color(0xFFF1F5F9),
-        //                               borderRadius: BorderRadius.circular(8),
-        //                             ),
-        //                             child: Row(
-        //                               mainAxisSize: MainAxisSize.min,
-        //                               children: [
-        //                                 const Icon(Icons.storefront_rounded, size: 12, color: Color(0xFF64748B)),
-        //                                 const SizedBox(width: 4),
-        //                                 Text(
-        //                                   device.merchantName,
-        //                                   style: const TextStyle(
-        //                                     fontSize: 11,
-        //                                     fontWeight: FontWeight.w500,
-        //                                     color: Color(0xFF475569),
-        //                                   ),
-        //                                 ),
-        //                               ],
-        //                             ),
-        //                           ),
-        //                       ],
-        //                     ),
-        //                   ],
-        //                 ),
-        //               ),
-        //               const SizedBox(width: 8),
-        //
-        //               // Status Badge (Active / Blocked)
-        //               if (showStatus)
-        //                 Column(
-        //                   children: [
-        //                     Container(
-        //                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        //                       decoration: BoxDecoration(
-        //                         color: device.isBlocked ? const Color(0xFFFEF2F2) : const Color(0xFFECFDF5),
-        //                         borderRadius: BorderRadius.circular(20),
-        //                         border: Border.all(
-        //                           color: device.isBlocked ? const Color(0xFFFECACA) : const Color(0xFFA7F3D0),
-        //                         ),
-        //                       ),
-        //                       child: Row(
-        //                         mainAxisSize: MainAxisSize.min,
-        //                         children: [
-        //                           Container(
-        //                             width: 7,
-        //                             height: 7,
-        //                             decoration: BoxDecoration(
-        //                               color: device.isBlocked ? const Color(0xFFEF4444) : const Color(0xFF10B981),
-        //                               shape: BoxShape.circle,
-        //                             ),
-        //                           ),
-        //                           const SizedBox(width: 6),
-        //                           Text(
-        //                             device.status,
-        //                             style: TextStyle(
-        //                               fontSize: 12,
-        //                               fontWeight: FontWeight.w700,
-        //                               color: device.isBlocked ? const Color(0xFFDC2626) : const Color(0xFF059669),
-        //                             ),
-        //                           ),
-        //                         ],
-        //                       ),
-        //                     ),
-        //                     if (showBlockStatus) ...[
-        //                       const SizedBox(width: 12),
-        //                       Transform.scale(
-        //                         scale: 0.8,
-        //                         child: Switch(
-        //                           value: device.isBlocked,
-        //                           activeTrackColor: const Color(0xFF2563EB),
-        //                           onChanged: widget.onToggleBlock,
-        //                         ),
-        //                       ),
-        //                     ],
-        //                   ],
-        //                 ),
-        //             ],
-        //           ),
-        //           const SizedBox(height: 14),
-        //
-        //           const Divider(color: Color(0xFFF1F5F9), height: 1),
-        //           const SizedBox(height: 12),
-        //
-        //           // Bottom Bar: Date & Time in Column, Block Switch & Inline Action Buttons
-        //           Row(
-        //             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        //             children: [
-        //               // Date & Time Block
-        //               Row(
-        //                 children: [
-        //                   if (showCreatedDate) ...[
-        //
-        //                     Builder(
-        //                       builder: (context) {
-        //                         final dateParts = device.formattedCreatedDate.split('\n');
-        //                         final dateStr = dateParts.first;
-        //                         final timeStr = dateParts.length > 1 ? dateParts[1] : '';
-        //                         return Column(
-        //                           crossAxisAlignment: CrossAxisAlignment.start,
-        //                           mainAxisSize: MainAxisSize.min,
-        //                           children: [
-        //                             Text(
-        //                               dateStr,
-        //                               style: const TextStyle(
-        //                                 fontSize: 12,
-        //                                 fontWeight: FontWeight.w700,
-        //                                 color: Color(0xFF1E293B),
-        //                               ),
-        //                             ),
-        //                             if (timeStr.isNotEmpty)
-        //                               Text(
-        //                                 timeStr,
-        //                                 style: const TextStyle(
-        //                                   fontSize: 11,
-        //                                   fontWeight: FontWeight.w500,
-        //                                   color: Color(0xFF64748B),
-        //                                 ),
-        //                               ),
-        //                           ],
-        //                         );
-        //                       },
-        //                     ),
-        //                   ],
-        //
-        //                 ],
-        //               ),
-        //               Row(
-        //                 children: [
-        //                   // Edit
-        //                   InkWell(
-        //                     onTap: widget.onEdit,
-        //                     borderRadius: BorderRadius.circular(6),
-        //                     child: Container(
-        //                       padding: const EdgeInsets.symmetric(
-        //                         horizontal: 10,
-        //                         vertical: 6,
-        //                       ),
-        //                       decoration: BoxDecoration(
-        //                         color: Colors.white,
-        //                         borderRadius: BorderRadius.circular(6),
-        //                         border: Border.all(
-        //                           color: const Color(0xFFD1D5DB),
-        //                         ),
-        //                       ),
-        //                       child: Row(
-        //                         mainAxisSize: MainAxisSize.min,
-        //                         children: const [
-        //                           Icon(
-        //                             Icons.edit_outlined,
-        //                             size: 14,
-        //                             color: Color(0xFF374151),
-        //                           ),
-        //                           SizedBox(width: 5),
-        //                           Text(
-        //                             'Edit',
-        //                             style: TextStyle(
-        //                               fontSize: 12,
-        //                               fontWeight: FontWeight.w600,
-        //                               color: Color(0xFF374151),
-        //                             ),
-        //                           ),
-        //                         ],
-        //                       ),
-        //                     ),
-        //                   ),
-        //
-        //                   const SizedBox(width: 6),
-        //
-        //                   // Swap
-        //                   InkWell(
-        //                     onTap: widget.onSwap,
-        //                     borderRadius: BorderRadius.circular(6),
-        //                     child: Container(
-        //                       padding: const EdgeInsets.symmetric(
-        //                         horizontal: 10,
-        //                         vertical: 6,
-        //                       ),
-        //                       decoration: BoxDecoration(
-        //                         color: Colors.white,
-        //                         borderRadius: BorderRadius.circular(6),
-        //                         border: Border.all(
-        //                           color: const Color(0xFFD1D5DB),
-        //                         ),
-        //                       ),
-        //                       child: Row(
-        //                         mainAxisSize: MainAxisSize.min,
-        //                         children: const [
-        //                           Icon(
-        //                             Icons.swap_horiz,
-        //                             size: 15,
-        //                             color: Color(0xFF374151),
-        //                           ),
-        //                           SizedBox(width: 5),
-        //                           Text(
-        //                             'Swap',
-        //                             style: TextStyle(
-        //                               fontSize: 12,
-        //                               fontWeight: FontWeight.w600,
-        //                               color: Color(0xFF374151),
-        //                             ),
-        //                           ),
-        //                         ],
-        //                       ),
-        //                     ),
-        //                   ),
-        //
-        //                   const SizedBox(width: 6),
-        //
-        //                   // Delete
-        //                   InkWell(
-        //                     onTap: widget.onDelete,
-        //                     borderRadius: BorderRadius.circular(6),
-        //                     child: Container(
-        //                       padding: const EdgeInsets.symmetric(
-        //                         horizontal: 10,
-        //                         vertical: 6,
-        //                       ),
-        //                       decoration: BoxDecoration(
-        //                         color: Colors.white,
-        //                         borderRadius: BorderRadius.circular(6),
-        //                         border: Border.all(
-        //                           color: const Color(0xFFE5B4B4),
-        //                         ),
-        //                       ),
-        //                       child: Row(
-        //                         mainAxisSize: MainAxisSize.min,
-        //                         children: const [
-        //                           Icon(
-        //                             Icons.delete_outline,
-        //                             size: 14,
-        //                             color: Color(0xFFB91C1C),
-        //                           ),
-        //                           SizedBox(width: 5),
-        //                           Text(
-        //                             'Delete',
-        //                             style: TextStyle(
-        //                               fontSize: 12,
-        //                               fontWeight: FontWeight.w600,
-        //                               color: Color(0xFFB91C1C),
-        //                             ),
-        //                           ),
-        //                         ],
-        //                       ),
-        //                     ),
-        //                   ),
-        //                 ],
-        //               )
-        //               // Action Buttons (Edit, Swap & Delete)
-        //               // Row(
-        //               //   children: [
-        //               //     // Edit Button
-        //               //     InkWell(
-        //               //       onTap: widget.onEdit,
-        //               //       borderRadius: BorderRadius.circular(8),
-        //               //       child: Container(
-        //               //         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        //               //         decoration: BoxDecoration(
-        //               //           color: const Color(0xFFEFF6FF),
-        //               //           borderRadius: BorderRadius.circular(8),
-        //               //           border: Border.all(color: const Color(0xFFBFDBFE)),
-        //               //         ),
-        //               //         child: Row(
-        //               //           mainAxisSize: MainAxisSize.min,
-        //               //           children: const [
-        //               //             Icon(Icons.edit_rounded, size: 15, color: Color(0xFF2563EB)),
-        //               //             SizedBox(width: 4),
-        //               //             Text(
-        //               //               'Edit',
-        //               //               style: TextStyle(
-        //               //                 fontSize: 12,
-        //               //                 fontWeight: FontWeight.w700,
-        //               //                 color: Color(0xFF2563EB),
-        //               //               ),
-        //               //             ),
-        //               //           ],
-        //               //         ),
-        //               //       ),
-        //               //     ),
-        //               //     const SizedBox(width: 8),
-        //               //
-        //               //     // Swap Button
-        //               //     InkWell(
-        //               //       onTap: widget.onSwap,
-        //               //       borderRadius: BorderRadius.circular(8),
-        //               //       child: Container(
-        //               //         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        //               //         decoration: BoxDecoration(
-        //               //           color: const Color(0xFFF5F3FF),
-        //               //           borderRadius: BorderRadius.circular(8),
-        //               //           border: Border.all(color: const Color(0xFFDDD6FE)),
-        //               //         ),
-        //               //         child: Row(
-        //               //           mainAxisSize: MainAxisSize.min,
-        //               //           children: const [
-        //               //             Icon(Icons.swap_horiz_rounded, size: 15, color: Color(0xFF7C3AED)),
-        //               //             SizedBox(width: 4),
-        //               //             Text(
-        //               //               'Swap',
-        //               //               style: TextStyle(
-        //               //                 fontSize: 12,
-        //               //                 fontWeight: FontWeight.w700,
-        //               //                 color: Color(0xFF7C3AED),
-        //               //               ),
-        //               //             ),
-        //               //           ],
-        //               //         ),
-        //               //       ),
-        //               //     ),
-        //               //     const SizedBox(width: 8),
-        //               //
-        //               //     // Delete Button
-        //               //     InkWell(
-        //               //       onTap: widget.onDelete,
-        //               //       borderRadius: BorderRadius.circular(8),
-        //               //       child: Container(
-        //               //         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        //               //         decoration: BoxDecoration(
-        //               //           color: const Color(0xFFFEF2F2),
-        //               //           borderRadius: BorderRadius.circular(8),
-        //               //           border: Border.all(color: const Color(0xFFFECACA)),
-        //               //         ),
-        //               //         child: Row(
-        //               //           mainAxisSize: MainAxisSize.min,
-        //               //           children: const [
-        //               //             Icon(Icons.delete_outline_rounded, size: 15, color: Color(0xFFDC2626)),
-        //               //             SizedBox(width: 4),
-        //               //             Text(
-        //               //               'Delete',
-        //               //               style: TextStyle(
-        //               //                 fontSize: 12,
-        //               //                 fontWeight: FontWeight.w700,
-        //               //                 color: Color(0xFFDC2626),
-        //               //               ),
-        //               //             ),
-        //               //           ],
-        //               //         ),
-        //               //       ),
-        //               //     ),
-        //               //   ],
-        //               // ),
-        //             ],
-        //           ),
-        //         ],
-        //       ),
-        //     ),
-        //   ),
-        //   ),
-        // ),
       ),
+    );
+  }
+}
+
+class _SwapDeviceSheetContent extends StatefulWidget {
+  final BuildContext parentContext;
+  final DeviceItemModel device;
+
+  const _SwapDeviceSheetContent({
+    required this.parentContext,
+    required this.device,
+  });
+
+  @override
+  State<_SwapDeviceSheetContent> createState() => _SwapDeviceSheetContentState();
+}
+
+class _SwapDeviceSheetContentState extends State<_SwapDeviceSheetContent> {
+  late final TextEditingController _serialCtrl;
+  late final TextEditingController _terminalCtrl;
+  String? _validationError;
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _serialCtrl = TextEditingController(text: widget.device.serialNumber);
+    _terminalCtrl = TextEditingController(text: widget.device.terminalId);
+  }
+
+  @override
+  void dispose() {
+    _serialCtrl.dispose();
+    _terminalCtrl.dispose();
+    super.dispose();
+  }
+
+  InputDecoration _inputDecoration({
+    required String labelText,
+    required IconData prefixIcon,
+  }) {
+    return InputDecoration(
+      labelText: labelText,
+      labelStyle: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+      prefixIcon: Icon(prefixIcon, size: 18, color: const Color(0xFF64748B)),
+      filled: true,
+      fillColor: Colors.white,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
+      ),
+    );
+  }
+
+  Future<void> _submit() async {
+    final newSerial = _serialCtrl.text.trim();
+    final newTerminal = _terminalCtrl.text.trim();
+
+    if (newSerial.isEmpty || newTerminal.isEmpty) {
+      setState(() => _validationError = DeviceConstants.swapEmptyFieldsError);
+      return;
+    }
+
+    if (newTerminal.length != 8) {
+      setState(
+        () => _validationError = DeviceConstants.swapTerminalLengthError,
+      );
+      return;
+    }
+
+    if (newSerial == widget.device.serialNumber &&
+        newTerminal == widget.device.terminalId) {
+      setState(
+        () => _validationError = DeviceConstants.swapDeviceValidationText,
+      );
+      return;
+    }
+
+    final messenger = ScaffoldMessenger.of(widget.parentContext);
+    final navigator = Navigator.of(context);
+    final cubit = widget.parentContext.read<DeviceManagementCubit>();
+
+    setState(() {
+      _validationError = null;
+      _isSubmitting = true;
+    });
+
+    final response = await cubit.swapDevice(
+      widget.device.id,
+      newSerial,
+      newTerminal,
+    );
+
+    if (!mounted) return;
+
+    if (response.isSuccess) {
+      navigator.pop();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            response.message.isNotEmpty
+                ? response.message
+                : DeviceConstants.swapSuccessDefault,
+          ),
+          backgroundColor: const Color(0xFF10B981),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      );
+    } else {
+      setState(() {
+        _isSubmitting = false;
+        _validationError = response.message.isNotEmpty
+            ? response.message
+            : DeviceConstants.swapFailedDefault;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _DeviceBottomSheetFrame(
+      icon: Icons.swap_horizontal_circle_rounded,
+      title: DeviceConstants.swapModalTitle,
+      subtitle: DeviceConstants.swapModalSubtitle,
+      onClose: _isSubmitting ? null : () => Navigator.of(context).pop(),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _serialCtrl,
+            decoration: _inputDecoration(
+              labelText: DeviceConstants.serialNumberLabel,
+              prefixIcon: Icons.qr_code_scanner_rounded,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _terminalCtrl,
+            maxLength: 8,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: _inputDecoration(
+              labelText: DeviceConstants.terminalIdLabel,
+              prefixIcon: Icons.pin_rounded,
+            ).copyWith(counterText: ''),
+          ),
+          if (_validationError != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFFCA5A5)),
+              ),
+              child: Text(
+                _validationError!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF991B1B),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              OutlinedButton(
+                onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF475569),
+                  side: const BorderSide(color: Color(0xFFCBD5E1)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 11,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text(
+                  DeviceConstants.cancelBtn,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              ElevatedButton(
+                onPressed: _isSubmitting ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryBlue,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 11,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: _isSubmitting
+                    ? const CustomDualRingLoader(size: 20, onDarkBackground: true)
+                    : const Text(
+                        DeviceConstants.submitBtn,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeviceCompactActionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool outlined;
+  final Color accentColor;
+  final Color? borderColor;
+  final VoidCallback? onTap;
+
+  const _DeviceCompactActionButton({
+    required this.icon,
+    required this.label,
+    required this.outlined,
+    required this.accentColor,
+    this.borderColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = outlined ? accentColor : Colors.white;
+    return Material(
+      color: outlined ? Colors.white : accentColor,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          height: 36,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: outlined
+                ? Border.all(color: borderColor ?? accentColor)
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 15, color: fg),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: fg,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DeviceMetaItem {
+  final IconData icon;
+  final String label;
+  final String value;
+
+  const _DeviceMetaItem({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+}
+
+class _DeviceMetaCell extends StatelessWidget {
+  final _DeviceMetaItem item;
+
+  const _DeviceMetaCell({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Icon(item.icon, size: 11, color: const Color(0xFF94A3B8)),
+            const SizedBox(width: 3),
+            Flexible(
+              child: Text(
+                item.label.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.4,
+                  color: Color(0xFF94A3B8),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          item.value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF1E293B),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DeviceCardActionChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color backgroundColor;
+  final Color borderColor;
+  final VoidCallback onTap;
+
+  const _DeviceCardActionChip({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.backgroundColor,
+    required this.borderColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: color),
+            const SizedBox(width: 3),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _resolveDeviceModelLogoUrl(
+  DeviceItemModel device,
+  DeviceManagementLoaded state,
+) {
+  final directUrl = device.modelLogoUrl.trim();
+  if (directUrl.isNotEmpty) return directUrl;
+
+  for (final model in state.models) {
+    if (device.modelId.isNotEmpty && model.id == device.modelId) {
+      return model.modelLogoUrl.trim();
+    }
+  }
+
+  final targetName = device.modelName.trim().toLowerCase();
+  if (targetName.isNotEmpty) {
+    for (final model in state.models) {
+      if (model.name.trim().toLowerCase() == targetName) {
+        return model.modelLogoUrl.trim();
+      }
+    }
+  }
+  return '';
+}
+
+class _DeviceLogoThumbnail extends StatelessWidget {
+  final String modelLogoUrl;
+
+  const _DeviceLogoThumbnail({required this.modelLogoUrl});
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: const Icon(
+        Icons.point_of_sale_rounded,
+        color: AppTheme.primaryBlue,
+        size: 19,
+      ),
+    );
+
+    return ModelLogoThumbnail(
+      url: modelLogoUrl,
+      size: 38,
+      fallback: fallback,
     );
   }
 }

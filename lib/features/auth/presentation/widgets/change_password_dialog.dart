@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../constants/auth_constants.dart';
+import '../../../../core/widgets/custom_loader.dart';
 import '../cubit/auth_cubit.dart';
 
 class ChangePasswordDialog extends StatefulWidget {
@@ -267,13 +268,9 @@ class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
                       elevation: 0,
                     ),
                     child: _isLoading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
+                        ? const CustomDualRingLoader(
+                            size: 22,
+                            onDarkBackground: true,
                           )
                         : Text(
                             AuthConstants.updatePasswordBtn,
