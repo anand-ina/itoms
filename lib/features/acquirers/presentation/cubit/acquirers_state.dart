@@ -15,6 +15,11 @@ class AcquirersLoaded extends AcquirersState {
   final bool hasReachedMax;
   final bool isLoadingMore;
   final String? actionMessage;
+  final bool showAcquirerName;
+  final bool showAcquirerConnection;
+  final bool showCreatedDate;
+  final bool showEdit;
+  final bool showDelete;
 
   const AcquirersLoaded({
     required this.allAcquirers,
@@ -23,6 +28,11 @@ class AcquirersLoaded extends AcquirersState {
     this.hasReachedMax = false,
     this.isLoadingMore = false,
     this.actionMessage,
+    this.showAcquirerName = true,
+    this.showAcquirerConnection = true,
+    this.showCreatedDate = true,
+    this.showEdit = true,
+    this.showDelete = true,
   });
 
   AcquirersLoaded copyWith({
@@ -32,6 +42,11 @@ class AcquirersLoaded extends AcquirersState {
     bool? hasReachedMax,
     bool? isLoadingMore,
     String? actionMessage,
+    bool? showAcquirerName,
+    bool? showAcquirerConnection,
+    bool? showCreatedDate,
+    bool? showEdit,
+    bool? showDelete,
   }) {
     return AcquirersLoaded(
       allAcquirers: allAcquirers ?? this.allAcquirers,
@@ -40,6 +55,11 @@ class AcquirersLoaded extends AcquirersState {
       hasReachedMax: hasReachedMax ?? this.hasReachedMax,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
       actionMessage: actionMessage,
+      showAcquirerName: showAcquirerName ?? this.showAcquirerName,
+      showAcquirerConnection: showAcquirerConnection ?? this.showAcquirerConnection,
+      showCreatedDate: showCreatedDate ?? this.showCreatedDate,
+      showEdit: showEdit ?? this.showEdit,
+      showDelete: showDelete ?? this.showDelete,
     );
   }
 }

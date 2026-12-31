@@ -43,7 +43,13 @@ class MerchantCubit extends Cubit<MerchantState> {
   Future<void> selectMerchant(String merchantId) async {
     if (state is MerchantLoaded) {
       final currentState = state as MerchantLoaded;
-      emit(currentState.copyWith(isDetailsLoading: true, clearSelectedStore: true, selectedTab: 0));
+      emit(currentState.copyWith(
+        isDetailsLoading: true,
+        clearSelectedStore: true,
+        selectedTab: 0,
+        storeSearchQuery: '',
+        terminalSearchQuery: '',
+      ));
       try {
         final results = await Future.wait([
           repository.fetchMerchantById(merchantId),
@@ -84,7 +90,12 @@ class MerchantCubit extends Cubit<MerchantState> {
   Future<void> selectStore(StoreItemModel store) async {
     if (state is MerchantLoaded) {
       final currentState = state as MerchantLoaded;
-      emit(currentState.copyWith(isDetailsLoading: true, selectedStore: store, selectedTab: 0));
+      emit(currentState.copyWith(
+        isDetailsLoading: true,
+        selectedStore: store,
+        selectedTab: 0,
+        terminalSearchQuery: '',
+      ));
       try {
         final results = await Future.wait([
           repository.fetchMerchantById(store.merchantId),
@@ -137,6 +148,20 @@ class MerchantCubit extends Cubit<MerchantState> {
     }
   }
 
+  void searchStores(String query) {
+    if (state is MerchantLoaded) {
+      final currentState = state as MerchantLoaded;
+      emit(currentState.copyWith(storeSearchQuery: query));
+    }
+  }
+
+  void searchTerminals(String query) {
+    if (state is MerchantLoaded) {
+      final currentState = state as MerchantLoaded;
+      emit(currentState.copyWith(terminalSearchQuery: query));
+    }
+  }
+
   void changeTab(int index) {
     if (state is MerchantLoaded) {
       final currentState = state as MerchantLoaded;
@@ -144,30 +169,83 @@ class MerchantCubit extends Cubit<MerchantState> {
     }
   }
 
-  Future<bool> createNewMerchant({
+  Future<({bool success, String message})> createNewMerchant({
     required String name,
     required String email,
     required String phone,
     required String merchantGivenId,
     required String contactName,
+    required String isOtpRequired,
     required String maxDeviceCount,
+    required String maxRkiCount,
   }) async {
-    final success = await repository.addMerchant(
+    final result = await repository.addMerchant(
       name: name,
       email: email,
       phone: phone,
       merchantGivenId: merchantGivenId,
       contactName: contactName,
+      isOtpRequired: isOtpRequired,
       maxDeviceCount: maxDeviceCount,
+      maxRkiCount: maxRkiCount,
     );
 
-    if (success) {
+    if (result.success) {
       final updatedMerchants = await repository.fetchAllMerchants();
       if (state is MerchantLoaded) {
         emit((state as MerchantLoaded).copyWith(merchants: updatedMerchants));
       }
     }
-    return success;
+    return result;
+  }
+
+  Future<({bool success, String message})> updateMerchantDetails({
+    required String id,
+    required String phone,
+    required String contactName,
+    required String isOtpRequired,
+  }) async {
+    final result = await repository.updateMerchant(
+      id: id,
+      phone: phone,
+      contactName: contactName,
+      isOtpRequired: isOtpRequired,
+    );
+
+    if (result.success) {
+      final updatedMerchants = await repository.fetchAllMerchants();
+      if (state is MerchantLoaded) {
+        emit((state as MerchantLoaded).copyWith(merchants: updatedMerchants));
+        await selectMerchant(id);
+      }
+    }
+    return result;
+  }
+
+  Future<({bool success, String message})> deleteMerchant(String id) async {
+    final result = await repository.deleteMerchant(id);
+
+    if (result.success) {
+      final updatedMerchants = await repository.fetchAllMerchants();
+      if (state is MerchantLoaded) {
+        final currentState = state as MerchantLoaded;
+        final newExpanded = Set<String>.from(currentState.expandedMerchantIds)..remove(id);
+        emit(currentState.copyWith(
+          merchants: updatedMerchants,
+          expandedMerchantIds: newExpanded,
+          clearSelectedMerchant: true,
+          clearSelectedStore: true,
+          selectedMerchantStores: const [],
+          selectedMerchantModels: const [],
+          selectedMerchantDevices: const [],
+          selectedMerchantPackageFiles: const [],
+        ));
+        if (updatedMerchants.isNotEmpty) {
+          await selectMerchant(updatedMerchants.first.id);
+        }
+      }
+    }
+    return result;
   }
 
   Future<({bool success, String message})> changeMaxDeviceLimit({
@@ -177,6 +255,21 @@ class MerchantCubit extends Cubit<MerchantState> {
     final result = await repository.createMaxDeviceCountRequest(
       merchantId: merchantId,
       requestedDeviceMaxCount: requestedLimit,
+    );
+
+    if (result.success) {
+      await selectMerchant(merchantId);
+    }
+    return result;
+  }
+
+  Future<({bool success, String message})> changeMaxRkiLimit({
+    required String merchantId,
+    required int requestedLimit,
+  }) async {
+    final result = await repository.createMaxRkiCountRequest(
+      merchantId: merchantId,
+      requestedRkiMaxCount: requestedLimit,
     );
 
     if (result.success) {

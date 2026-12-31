@@ -1,6 +1,9 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../app/routes/app_routes.dart';
+import '../../../../app/theme/app_theme.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/widgets/custom_loader.dart';
 import '../../../../shared_widgets/main_layout.dart';
@@ -38,11 +41,104 @@ class _MerchantManagementContent extends StatefulWidget {
 
 class _MerchantManagementContentState extends State<_MerchantManagementContent> {
   final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _storeSearchController = TextEditingController();
+  final TextEditingController _terminalSearchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  final PageController _tabPageController = PageController();
+  final List<GlobalKey> _tabHeaderKeys = List.generate(7, (_) => GlobalKey());
+
+  bool _isMerchantSearchExpanded = false;
+  bool _isProgrammaticTabChange = false;
+  String _lastTabScopeKey = '';
 
   @override
   void dispose() {
     _searchController.dispose();
+    _storeSearchController.dispose();
+    _terminalSearchController.dispose();
+    _searchFocusNode.dispose();
+    _tabPageController.dispose();
     super.dispose();
+  }
+
+  void _toggleMerchantSearch(bool expand) {
+    setState(() => _isMerchantSearchExpanded = expand);
+    if (expand) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchFocusNode.requestFocus();
+      });
+    } else {
+      _searchFocusNode.unfocus();
+      if (_searchController.text.isNotEmpty) {
+        _searchController.clear();
+        context.read<MerchantCubit>().searchMerchants('');
+      }
+    }
+  }
+
+  void _scrollTabHeaderIntoView(int index) {
+    if (index < 0 || index >= _tabHeaderKeys.length) return;
+    final tabContext = _tabHeaderKeys[index].currentContext;
+    if (tabContext != null) {
+      Scrollable.ensureVisible(
+        tabContext,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        alignment: 0.5,
+      );
+    }
+  }
+
+  Future<void> _selectTab(int index, {bool animate = true}) async {
+    final cubit = context.read<MerchantCubit>();
+    cubit.changeTab(index);
+    _scrollTabHeaderIntoView(index);
+    if (!_tabPageController.hasClients) return;
+    final currentPage = _tabPageController.page?.round() ?? 0;
+    if (currentPage == index) return;
+
+    _isProgrammaticTabChange = true;
+    try {
+      if (animate) {
+        await _tabPageController.animateToPage(
+          index,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        );
+      } else {
+        _tabPageController.jumpToPage(index);
+      }
+    } finally {
+      _isProgrammaticTabChange = false;
+    }
+  }
+
+  void _syncTabControllerWithState(MerchantLoaded state) {
+    final scopeKey = '${state.selectedMerchant?.id ?? ''}_${state.selectedStore?.id ?? ''}';
+    final tabCount = state.selectedStore != null ? 6 : 7;
+    final targetIndex = state.selectedTab.clamp(0, tabCount - 1);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_tabPageController.hasClients || _isProgrammaticTabChange) return;
+      final currentPage = _tabPageController.page?.round() ?? 0;
+      if (_lastTabScopeKey != scopeKey) {
+        _lastTabScopeKey = scopeKey;
+        if (currentPage != targetIndex) {
+          _tabPageController.jumpToPage(targetIndex);
+        }
+        _scrollTabHeaderIntoView(targetIndex);
+      } else if (currentPage != targetIndex) {
+        _isProgrammaticTabChange = true;
+        _tabPageController
+            .animateToPage(
+              targetIndex,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+            )
+            .whenComplete(() => _isProgrammaticTabChange = false);
+        _scrollTabHeaderIntoView(targetIndex);
+      }
+    });
   }
 
   String _formatDate(int timestamp) {
@@ -51,21 +147,260 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
     return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}, ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}:${dt.second.toString().padLeft(2, '0')}';
   }
 
-  void _showAddMerchantDialog(BuildContext context) {
-    showDialog(
+  void _showBottomSheet(BuildContext context, Widget child) {
+    showModalBottomSheet<void>(
       context: context,
-      barrierDismissible: false,
-      builder: (dialogCtx) => _AddMerchantDialog(parentContext: context),
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 340),
+        reverseDuration: Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      ),
+      builder: (_) => child,
+    );
+  }
+
+  void _showSnackBar(BuildContext context, String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(
+              isError ? Icons.error_outline_rounded : Icons.check_circle_rounded,
+              color: Colors.white,
+              size: 18,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: isError ? const Color(0xFFEF4444) : const Color(0xFF10B981),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
+  void _showAddMerchantDialog(BuildContext context) {
+    _showBottomSheet(context, _AddMerchantDialog(parentContext: context));
+  }
+
+  void _showEditMerchantDialog(BuildContext context, MerchantItemModel merchant) {
+    _showBottomSheet(
+      context,
+      _EditMerchantDialog(parentContext: context, merchant: merchant),
+    );
+  }
+
+  void _showUploadMerchantsDialog(BuildContext context) {
+    _showBottomSheet(context, const _UploadMerchantsDialog());
+  }
+
+  void _showDeleteMerchantDialog(BuildContext parentContext, MerchantItemModel merchant) {
+    final cubit = parentContext.read<MerchantCubit>();
+    final messenger = ScaffoldMessenger.of(parentContext);
+    bool isDeleting = false;
+
+    showDialog<void>(
+      context: parentContext,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return Dialog(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 24),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            MerchantConstants.deleteMerchantTitle,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF2A2F3B),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      MerchantConstants.deleteMerchantMessage,
+                      style: TextStyle(fontSize: 14, color: Color(0xFF6B7385)),
+                    ),
+                    const SizedBox(height: 24),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        OutlinedButton(
+                          onPressed: isDeleting ? null : () => Navigator.of(dialogContext).pop(),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF2A2F3B),
+                            side: const BorderSide(color: Color(0xFFC3C8D3)),
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: const Text(MerchantConstants.btnCancel),
+                        ),
+                        const SizedBox(width: 12),
+                        ElevatedButton(
+                          onPressed: isDeleting
+                              ? null
+                              : () async {
+                                  setDialogState(() => isDeleting = true);
+                                  final result = await cubit.deleteMerchant(merchant.id);
+                                  if (dialogContext.mounted) {
+                                    Navigator.of(dialogContext).pop();
+                                  }
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(result.message),
+                                      backgroundColor: result.success
+                                          ? const Color(0xFF10B981)
+                                          : const Color(0xFFEF4444),
+                                      behavior: SnackBarBehavior.floating,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                  );
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFDC2626),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: isDeleting
+                              ? const CustomDualRingLoader(size: 18, onDarkBackground: true)
+                              : const Text(MerchantConstants.btnConfirm),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
   void _showChangeDeviceLimitDialog(BuildContext context, MerchantItemModel merchant) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogCtx) => _ChangeDeviceLimitDialog(
-        parentContext: context,
-        merchant: merchant,
+    _showBottomSheet(
+      context,
+      _ChangeDeviceLimitDialog(parentContext: context, merchant: merchant),
+    );
+  }
+
+  void _showUpdateMaxRkiDialog(BuildContext context, MerchantItemModel merchant) {
+    _showBottomSheet(
+      context,
+      _UpdateMaxRkiDialog(parentContext: context, merchant: merchant),
+    );
+  }
+
+  void _showQuickMerchantPreview(BuildContext context, MerchantItemModel merchant) {
+    _showBottomSheet(
+      context,
+      _SheetShell(
+        icon: Icons.storefront_rounded,
+        title: merchant.name,
+        subtitle: 'Merchant ID: ${merchant.merchantGivenId.isNotEmpty ? merchant.merchantGivenId : '-'}',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildPreviewLine('Status', merchant.status.isNotEmpty ? merchant.status.toUpperCase() : '-'),
+            _buildPreviewLine('Contact Name', merchant.contactName.isNotEmpty ? merchant.contactName : '-'),
+            _buildPreviewLine('Email', merchant.email.isNotEmpty ? merchant.email : '-'),
+            _buildPreviewLine('Phone', merchant.phone.isNotEmpty ? merchant.phone : '-'),
+            _buildPreviewLine('MFA Required', merchant.isOtpRequired ? 'YES' : 'NO'),
+            _buildPreviewLine('Devices', '${merchant.currentDeviceCount} / ${merchant.maxDeviceCount}'),
+            _buildPreviewLine('RKI Keys', '${merchant.currentRkiCount} / ${merchant.maxRkiCount}'),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final idToCopy = merchant.merchantGivenId.isNotEmpty ? merchant.merchantGivenId : merchant.id;
+                    Clipboard.setData(ClipboardData(text: idToCopy));
+                    Navigator.of(context).pop();
+                    _showSnackBar(context, 'Merchant ID copied to clipboard');
+                  },
+                  icon: const Icon(Icons.copy_rounded, size: 16),
+                  label: const Text('Copy ID'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF1090F0),
+                    side: const BorderSide(color: Color(0xFFD9EDFF)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1090F0),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPreviewLine(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFF6B7385),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: Color(0xFF181B24),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -77,23 +412,38 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Breadcrumb Header
-          const Text(
+          // Breadcrumb & Page Title (matching web Plus Jakarta Sans / Inter)
+          Text(
             MerchantConstants.pageTitle,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF0F172A),
+            style: AppTheme.headingStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.textHeading,
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
-            MerchantConstants.breadcrumb,
-            style: TextStyle(
-              fontSize: 12,
-              color: Color(0xFF64748B),
-              fontWeight: FontWeight.w500,
-            ),
+          const Row(
+            children: [
+              Text(
+                'Administration',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppTheme.primaryBlueDark,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              SizedBox(width: 4),
+              Icon(Icons.chevron_right_rounded, size: 16, color: AppTheme.chevronColor),
+              SizedBox(width: 4),
+              Text(
+                'Merchant Management',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppTheme.textSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 24),
 
@@ -145,19 +495,23 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
     );
   }
 
-   Widget _buildMerchantsListContainer(BuildContext context, MerchantLoaded state) {
+  Widget _buildMerchantsListContainer(BuildContext context, MerchantLoaded state) {
     final filtered = state.filteredMerchants;
+    final selectedMerchant = state.selectedMerchant;
+    final isSelectedExpanded = selectedMerchant != null &&
+        state.expandedMerchantIds.contains(selectedMerchant.id);
+    final expandedStores = isSelectedExpanded ? state.selectedMerchantStores : <StoreItemModel>[];
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFDDE0E7)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+            color: const Color(0xFF181B24).withValues(alpha: 0.03),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -166,199 +520,290 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                MerchantConstants.merchantsHeader,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              Row(
-                children: [
-                  InkWell(
-                    onTap: () => _showAddMerchantDialog(context),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFEFF6FF),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.add_rounded, size: 18, color: Color(0xFF2563EB)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFEFF6FF),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.cloud_upload_rounded, size: 16, color: Color(0xFF2563EB)),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-           TextField(
-            controller: _searchController,
-            onChanged: (val) => context.read<MerchantCubit>().searchMerchants(val),
-            decoration: InputDecoration(
-              hintText: MerchantConstants.searchPlaceholder,
-              hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-              prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF94A3B8)),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              filled: true,
-              fillColor: const Color(0xFFF8FAFC),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Expandable Merchant List inside scrollable container
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 220),
-            child: filtered.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Center(
-                      child: Text(
-                        MerchantConstants.noMerchantsFound,
-                        style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+          // Header Row: hides "Merchants" title & expands search full-width when clicked
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: _isMerchantSearchExpanded
+                ? SizedBox(
+                    key: const ValueKey('merchant_search_expanded'),
+                    height: 40,
+                    child: TextField(
+                      controller: _searchController,
+                      focusNode: _searchFocusNode,
+                      onChanged: (val) => context.read<MerchantCubit>().searchMerchants(val),
+                      style: const TextStyle(fontSize: 13.5, color: AppTheme.textHeading),
+                      decoration: InputDecoration(
+                        hintText: MerchantConstants.searchPlaceholder,
+                        hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF9199A9)),
+                        prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF1090F0)),
+                        suffixIcon: IconButton(
+                          tooltip: 'Close search',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF6B7385)),
+                          onPressed: () => _toggleMerchantSearch(false),
+                        ),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        filled: true,
+                        fillColor: const Color(0xFFF6F7F9),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: Color(0xFFDDE0E7)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: Color(0xFFDDE0E7)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: Color(0xFF2F93F7), width: 1.5),
+                        ),
                       ),
                     ),
                   )
-                : ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: filtered.length,
-                    separatorBuilder: (context, index) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final merchant = filtered[index];
-                      final isSelected = state.selectedMerchant?.id == merchant.id;
-                      final isExpanded = state.expandedMerchantIds.contains(merchant.id);
-
-                      return _buildMerchantTile(context, merchant, isSelected, isExpanded, state);
-                    },
+                : Row(
+                    key: const ValueKey('merchant_header_row'),
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        MerchantConstants.merchantsHeader,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textCardHeading,
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          Tooltip(
+                            message: MerchantConstants.searchPlaceholder,
+                            child: InkWell(
+                              onTap: () => _toggleMerchantSearch(true),
+                              borderRadius: BorderRadius.circular(16),
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFEEF7FF),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF1090F0)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Tooltip(
+                            message: MerchantConstants.addMerchantTitle,
+                            child: InkWell(
+                              onTap: () => _showAddMerchantDialog(context),
+                              borderRadius: BorderRadius.circular(16),
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFEEF7FF),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.add_rounded, size: 18, color: Color(0xFF1090F0)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Tooltip(
+                            message: MerchantConstants.uploadMerchantsTitle,
+                            child: InkWell(
+                              onTap: () => _showUploadMerchantsDialog(context),
+                              borderRadius: BorderRadius.circular(16),
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFEEF7FF),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.cloud_upload_rounded, size: 16, color: Color(0xFF1090F0)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
+          ),
+          const SizedBox(height: 12),
+
+          // Single Horizontal Scrollable Row of Expandable Merchant Dropdowns
+          if (filtered.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Center(
+                child: Text(
+                  MerchantConstants.noMerchantsFound,
+                  style: TextStyle(fontSize: 13, color: Color(0xFF6B7385)),
+                ),
+              ),
+            )
+          else
+            SizedBox(
+              height: 42,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                itemCount: filtered.length,
+                separatorBuilder: (context, index) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final merchant = filtered[index];
+                  final isSelected = state.selectedMerchant?.id == merchant.id;
+                  final isExpanded = state.expandedMerchantIds.contains(merchant.id);
+
+                  return _buildMerchantDropdownChip(
+                    context,
+                    merchant,
+                    isSelected,
+                    isExpanded,
+                  );
+                },
+              ),
+            ),
+
+          // Expandable Stores Row directly below the single merchant row
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: isSelectedExpanded
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF6F7F9),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFECEEF2)),
+                      ),
+                      child: expandedStores.isEmpty
+                          ? Row(
+                              children: [
+                                const Icon(Icons.storefront_outlined, size: 14, color: Color(0xFF9199A9)),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    '${selectedMerchant.name}: ${MerchantConstants.noStoresFound}',
+                                    style: const TextStyle(fontSize: 12, color: Color(0xFF9199A9)),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              physics: const BouncingScrollPhysics(),
+                              child: Row(
+                                children: expandedStores.map((store) {
+                                  final isStoreSelected = state.selectedStore?.id == store.id;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: InkWell(
+                                      onTap: () => context.read<MerchantCubit>().selectStore(store),
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          color: isStoreSelected ? AppTheme.appAccentTint : Colors.white,
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(
+                                            color: isStoreSelected
+                                                ? AppTheme.primaryBlueLight
+                                                : AppTheme.borderColor,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.storefront_rounded,
+                                              size: 13.5,
+                                              color: isStoreSelected
+                                                  ? AppTheme.appAccentBlue
+                                                  : const Color(0xFF6B7385),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              store.name,
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: isStoreSelected ? FontWeight.w600 : FontWeight.w500,
+                                                color: isStoreSelected
+                                                    ? AppTheme.appAccentBlue
+                                                    : AppTheme.textMuted,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
           ),
         ],
       ),
     );
   }
 
-   Widget _buildMerchantTile(
+  Widget _buildMerchantDropdownChip(
     BuildContext context,
     MerchantItemModel merchant,
     bool isSelected,
     bool isExpanded,
-    MerchantLoaded state,
   ) {
-    final stores = isSelected ? state.selectedMerchantStores : <StoreItemModel>[];
-
-    return Container(
-      decoration: BoxDecoration(
-        color: isSelected ? const Color(0xFFEBF5FF) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isSelected ? const Color(0xFFBFDBFE) : const Color(0xFFE2E8F0),
-        ),
-      ),
-      child: Column(
-        children: [
-          InkWell(
-            onTap: () => context.read<MerchantCubit>().toggleMerchantExpansion(merchant.id),
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      merchant.name,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                        color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF1E293B),
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    isExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-                    size: 20,
-                    color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
-                  ),
-                ],
-              ),
+    return Material(
+      color: isSelected ? AppTheme.appAccentTint : const Color(0xFFF6F7F9),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: () => context.read<MerchantCubit>().toggleMerchantExpansion(merchant.id),
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected ? AppTheme.primaryBlueLight : AppTheme.dividerColor,
             ),
           ),
-
-           if (isExpanded) ...[
-            const Divider(height: 1, color: Color(0xFFE2E8F0)),
-            if (stores.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                child: Text(
-                  MerchantConstants.noStoresFound,
-                  style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-                ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12, top: 8),
-                child: Column(
-                  children: stores.map((store) {
-                    final isStoreSelected = state.selectedStore?.id == store.id;
-                    return InkWell(
-                      onTap: () => context.read<MerchantCubit>().selectStore(store),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.storefront_rounded,
-                              size: 14,
-                              color: isStoreSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                store.name,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: isStoreSelected ? FontWeight.bold : FontWeight.w500,
-                                  color: isStoreSelected ? const Color(0xFF2563EB) : const Color(0xFF475569),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                merchant.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color: isSelected ? AppTheme.appAccentBlue : AppTheme.textMuted,
                 ),
               ),
-          ],
-        ],
+              const SizedBox(width: 4),
+              AnimatedRotation(
+                turns: isExpanded ? 0.5 : 0.0,
+                duration: const Duration(milliseconds: 200),
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 18,
+                  color: isSelected ? AppTheme.appAccentBlue : AppTheme.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -373,7 +818,7 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: const Color(0xFFDDE0E7)),
         ),
         child: const CustomLoader(size: 64),
       );
@@ -387,11 +832,11 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: const Color(0xFFDDE0E7)),
         ),
         child: const Text(
           MerchantConstants.selectMerchantPrompt,
-          style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+          style: TextStyle(fontSize: 13, color: Color(0xFF6B7385)),
         ),
       );
     }
@@ -401,10 +846,10 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFDDE0E7)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+            color: const Color(0xFF181B24).withValues(alpha: 0.03),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -419,7 +864,7 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFFF8FAFC), Color(0xFFEFF6FF)],
+                colors: [Color(0xFFF6F7F9), Color(0xFFEEF7FF)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -428,7 +873,7 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                 topRight: Radius.circular(16),
               ),
               border: Border(
-                bottom: BorderSide(color: const Color(0xFF2563EB).withValues(alpha: 0.1)),
+                bottom: BorderSide(color: const Color(0xFF1090F0).withValues(alpha: 0.1)),
               ),
             ),
             child: Row(
@@ -439,21 +884,21 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                   height: 54,
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [Color(0xFFEFF6FF), Color(0xFFDBEAFE)],
+                      colors: [Color(0xFFEEF7FF), Color(0xFFDBEAFE)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFBFDBFE), width: 1.5),
+                    border: Border.all(color: const Color(0xFFD9EDFF), width: 1.5),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF2563EB).withValues(alpha: 0.12),
+                        color: const Color(0xFF1090F0).withValues(alpha: 0.12),
                         blurRadius: 10,
                         offset: const Offset(0, 4),
                       ),
                     ],
                   ),
-                  child: const Icon(Icons.storefront_rounded, size: 28, color: Color(0xFF2563EB)),
+                  child: const Icon(Icons.storefront_rounded, size: 28, color: Color(0xFF1090F0)),
                 ),
                 const SizedBox(width: 14),
 
@@ -466,45 +911,58 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                           const Text(
                             MerchantConstants.labelMerchant,
                             style: TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF64748B),
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.3,
+                              fontSize: 14,
+                              color: AppTheme.textSub,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                           const SizedBox(width: 8),
-                          // Premium Status Indicator Badge with White Dot
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF2563EB),
-                              borderRadius: BorderRadius.circular(14),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF2563EB).withValues(alpha: 0.3),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
+                          // Status Badge reflecting actual merchant status
+                          Builder(
+                            builder: (_) {
+                              final isActive = merchant.status.isEmpty ||
+                                  merchant.status.toUpperCase() == 'ACTIVE' ||
+                                  merchant.status.toUpperCase() == 'A';
+                              final badgeColor = isActive
+                                  ? const Color(0xFF1090F0)
+                                  : const Color(0xFF6B7385);
+                              return Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: badgeColor,
+                                  borderRadius: BorderRadius.circular(14),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: badgeColor.withValues(alpha: 0.3),
+                                      blurRadius: 6,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 5,
-                                  height: 5,
-                                  decoration: const BoxDecoration(
-                                    color: Colors.white,
-                                    shape: BoxShape.circle,
-                                  ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 5,
+                                      height: 5,
+                                      decoration: const BoxDecoration(
+                                        color: Colors.white,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      isActive ? 'ON' : 'OFF',
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 4),
-                                const Text(
-                                  'ON',
-                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white),
-                                ),
-                              ],
-                            ),
+                              );
+                            },
                           ),
                         ],
                       ),
@@ -512,112 +970,56 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                       Text(
                         merchant.name,
                         style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
-                          letterSpacing: -0.3,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.appAccentBlue,
                         ),
                       ),
                     ],
                   ),
                 ),
 
-                // Utility Action Icon Buttons in Stylish White Containers
-                 Column(
+                // Utility Action Icon Buttons matching web (Package Files, Config Files, Parameters, Quick View)
+                Column(
                   children: [
                     _buildHeaderActionBtn(
-                      icon: Icons.image_outlined,
-                      tooltip: MerchantConstants.tooltipViewAssets,
-                      onTap: () {},
+                      icon: Icons.inventory_2_outlined,
+                      tooltip: MerchantConstants.tabPackageFiles,
+                      onTap: () => _selectTab(state.selectedStore != null ? 4 : 5),
                     ),
-                    const SizedBox( height: 8),
+                    const SizedBox(height: 8),
                     _buildHeaderActionBtn(
-                      icon: Icons.copy_rounded,
-                      tooltip: MerchantConstants.tooltipCopyId,
-                      onTap: () {},
+                      icon: Icons.description_outlined,
+                      tooltip: MerchantConstants.tabConfigFiles,
+                      onTap: () => _selectTab(state.selectedStore != null ? 3 : 4),
                     ),
-
                   ],
                 ),
-                 SizedBox(height: 10,),
-                 Padding(
-                   padding: const EdgeInsets.all(8.0),
-                   child: Column(
-                    children: [
-
-                      _buildHeaderActionBtn(
-                        icon: Icons.build_rounded,
-                        tooltip: MerchantConstants.tooltipConfigure,
-                        onTap: () {},
-                      ),
-                      const SizedBox(  height: 8),
-                      _buildHeaderActionBtn(
-                        icon: Icons.remove_red_eye_outlined,
-                        tooltip: MerchantConstants.tooltipQuickView,
-                        onTap: () {},
-                      ),
-                    ],
-                                   ),
-                 ),
+                const SizedBox(width: 8),
+                Column(
+                  children: [
+                    _buildHeaderActionBtn(
+                      icon: Icons.tune_rounded,
+                      tooltip: MerchantConstants.tabParameters,
+                      onTap: () => _selectTab(state.selectedStore != null ? 2 : 3),
+                    ),
+                    const SizedBox(height: 8),
+                    _buildHeaderActionBtn(
+                      icon: Icons.remove_red_eye_outlined,
+                      tooltip: MerchantConstants.tooltipQuickView,
+                      onTap: () => _showQuickMerchantPreview(context, merchant),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
-          const Divider(height: 1, color: Color(0xFFE2E8F0)),
+          const Divider(height: 1, color: Color(0xFFDDE0E7)),
 
-           _buildSubNavigationTabs(context, state),
-          const Divider(height: 1, color: Color(0xFFE2E8F0)),
+          _buildSubNavigationTabs(context, state),
+          const Divider(height: 1, color: Color(0xFFDDE0E7)),
 
-          if (state.selectedStore != null) ...[
-            // Store Selected Sub-tabs: Overview, Terminal, Schedule Parameters, Schedule Config Files, Schedule Package Files, Schedule RKI
-            if (state.selectedTab == 1) ...[
-              _buildTerminalsTabContent(context, state),
-            ] else if (state.selectedTab == 2) ...[
-              _buildEmptyTabBoxContent(
-                message: MerchantConstants.noParametersFound,
-                buttonLabel: MerchantConstants.btnDesignParameters,
-              ),
-            ] else if (state.selectedTab == 3) ...[
-              _buildEmptyTabBoxContent(
-                message: MerchantConstants.noConfigFilesFound,
-                buttonLabel: MerchantConstants.btnAddConfigFiles,
-              ),
-            ] else if (state.selectedTab == 4) ...[
-              _buildPackageFilesTabContent(context, state),
-            ] else if (state.selectedTab == 5) ...[
-              _buildEmptyTabBoxContent(
-                message: MerchantConstants.noRkiFound,
-                buttonLabel: MerchantConstants.btnAddRki,
-              ),
-            ] else ...[
-              _buildOverviewTabContent(context, state, merchant),
-            ],
-          ] else ...[
-            // Merchant Selected Sub-tabs: Overview, Stores, Terminal, Parameters, Config Files, Package Files, RKI
-            if (state.selectedTab == 1) ...[
-              _buildStoresTabContent(context, state),
-            ] else if (state.selectedTab == 2) ...[
-              _buildTerminalsTabContent(context, state),
-            ] else if (state.selectedTab == 3) ...[
-              _buildEmptyTabBoxContent(
-                message: MerchantConstants.noParametersFound,
-                buttonLabel: MerchantConstants.btnDesignParameters,
-              ),
-            ] else if (state.selectedTab == 4) ...[
-              _buildEmptyTabBoxContent(
-                message: MerchantConstants.noConfigFilesFound,
-                buttonLabel: MerchantConstants.btnAddConfigFiles,
-              ),
-            ] else if (state.selectedTab == 5) ...[
-              _buildPackageFilesTabContent(context, state),
-            ] else if (state.selectedTab == 6) ...[
-              _buildEmptyTabBoxContent(
-                message: MerchantConstants.noRkiFound,
-                buttonLabel: MerchantConstants.btnAddRki,
-              ),
-            ] else ...[
-              _buildOverviewTabContent(context, state, merchant),
-            ],
-          ],
+          _buildSwipeableTabContent(context, state, merchant),
         ],
       ),
     );
@@ -638,29 +1040,43 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
               const Text(
                 MerchantConstants.merchantInformationHeader,
                 style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textHeading,
                 ),
               ),
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
+                  Tooltip(
+                    message: MerchantConstants.editMerchantTitle,
+                    child: InkWell(
+                      onTap: () => _showEditMerchantDialog(context, merchant),
                       borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEEF7FF),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.edit_rounded, size: 16, color: Color(0xFF1090F0)),
+                      ),
                     ),
-                    child: const Icon(Icons.edit_rounded, size: 16, color: Color(0xFF2563EB)),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
+                  Tooltip(
+                    message: MerchantConstants.deleteMerchantTitle,
+                    child: InkWell(
+                      onTap: () => _showDeleteMerchantDialog(context, merchant),
                       borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.delete_outline_rounded, size: 16, color: Color(0xFFEF4444)),
+                      ),
                     ),
-                    child: const Icon(Icons.delete_outline_rounded, size: 16, color: Color(0xFFEF4444)),
                   ),
                 ],
               ),
@@ -677,19 +1093,43 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '${MerchantConstants.labelMaxDeviceCount}: ${merchant.maxDeviceCount > 0 ? merchant.maxDeviceCount : 100}',
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                    '${MerchantConstants.labelMaxDeviceCount}: ${merchant.maxDeviceCount}',
+                    style: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted, fontWeight: FontWeight.w400),
                   ),
                   const SizedBox(width: 6),
-                  const Icon(Icons.edit_rounded, size: 14, color: Color(0xFF2563EB)),
+                  const Icon(Icons.edit_rounded, size: 14, color: AppTheme.primaryBlue),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             '${MerchantConstants.labelAvailableDeviceCount}: ${merchant.maxDeviceCount - merchant.currentDeviceCount > 0 ? merchant.maxDeviceCount - merchant.currentDeviceCount : 0}',
-            style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+            style: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted, fontWeight: FontWeight.w400),
+          ),
+          const SizedBox(height: 8),
+          InkWell(
+            onTap: () => _showUpdateMaxRkiDialog(context, merchant),
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${MerchantConstants.labelMaxRkiCount}: ${merchant.maxRkiCount}',
+                    style: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted, fontWeight: FontWeight.w400),
+                  ),
+                  const SizedBox(width: 6),
+                  const Icon(Icons.edit_rounded, size: 14, color: AppTheme.primaryBlue),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${MerchantConstants.labelAvailableRkiCount}: ${merchant.maxRkiCount - merchant.currentRkiCount > 0 ? merchant.maxRkiCount - merchant.currentRkiCount : 0}',
+            style: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted, fontWeight: FontWeight.w400),
           ),
           const SizedBox(height: 20),
 
@@ -702,21 +1142,24 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                   children: [
                     _buildDetailRow(
                       icon: Icons.person_add_alt_1_rounded,
-                      text: merchant.contactName.isNotEmpty ? merchant.contactName : 'bhanu',
+                      text: merchant.contactName.isNotEmpty ? merchant.contactName : '-',
                     ),
                     const SizedBox(height: 14),
                     _buildDetailRow(
                       icon: Icons.phone_rounded,
-                      text: merchant.phone.isNotEmpty ? merchant.phone : ' ',
+                      text: merchant.phone.isNotEmpty ? merchant.phone : '-',
                     ),
                     const SizedBox(height: 14),
                     _buildDetailRow(
                       icon: Icons.person_outline_rounded,
-                      text: merchant.merchantGivenId.isNotEmpty ? merchant.merchantGivenId : (merchant.id.isNotEmpty ? merchant.id : '45764400000000'),
+                      text: merchant.merchantGivenId.isNotEmpty
+                          ? merchant.merchantGivenId
+                          : (merchant.id.isNotEmpty ? merchant.id : '-'),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -724,24 +1167,23 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                     _buildDetailRow(
                       icon: Icons.add_circle_outline_rounded,
                       text: '${MerchantConstants.labelCreationDate}: ${_formatDate(merchant.createdTs)}',
-                      iconBgColor: const Color(0xFFF1F5F9),
-                      iconColor: const Color(0xFF64748B),
-                      textColor: const Color(0xFF64748B),
+                      iconBgColor: AppTheme.primaryBlueTint,
+                      iconColor: AppTheme.primaryBlue,
+                      textColor: AppTheme.textHeading,
                     ),
                     const SizedBox(height: 14),
                     _buildDetailRow(
                       icon: Icons.refresh_rounded,
                       text: '${MerchantConstants.labelUpdateDate}: ${_formatDate(merchant.updatedTs)}',
-                      iconBgColor: const Color(0xFFF1F5F9),
-                      iconColor: const Color(0xFF64748B),
-                      textColor: const Color(0xFF64748B),
+                      iconBgColor: AppTheme.primaryBlueTint,
+                      iconColor: AppTheme.primaryBlue,
+                      textColor: AppTheme.textHeading,
                     ),
                     const SizedBox(height: 14),
-                    if (merchant.email.isNotEmpty)
-                      _buildDetailRow(
-                        icon: Icons.mail_outline_rounded,
-                        text: merchant.email,
-                      ),
+                    _buildDetailRow(
+                      icon: Icons.mail_outline_rounded,
+                      text: merchant.email.isNotEmpty ? merchant.email : '-',
+                    ),
                   ],
                 ),
               ),
@@ -753,74 +1195,82 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
             children: [
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: const Color(0xFFF6F7F9),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: const Color(0xFFDDE0E7)),
                   ),
                   child: Row(
                     children: [
                       Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
+                          color: const Color(0xFFEEF7FF),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(Icons.storefront_rounded, size: 20, color: Color(0xFF2563EB)),
+                        child: const Icon(Icons.storefront_rounded, size: 20, color: Color(0xFF1090F0)),
                       ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            MerchantConstants.labelStoreCount,
-                            style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${MerchantConstants.labelCount}: $storeCount',
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                          ),
-                        ],
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              MerchantConstants.labelStoreCount,
+                              style: TextStyle(fontSize: 12, color: Color(0xFF6B7385), fontWeight: FontWeight.w500),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${MerchantConstants.labelCount}: $storeCount',
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF181B24)),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: const Color(0xFFF6F7F9),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: const Color(0xFFDDE0E7)),
                   ),
                   child: Row(
                     children: [
                       Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
+                          color: const Color(0xFFEEF7FF),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(Icons.developer_board_rounded, size: 20, color: Color(0xFF2563EB)),
+                        child: const Icon(Icons.developer_board_rounded, size: 20, color: Color(0xFF1090F0)),
                       ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            MerchantConstants.labelTerminalCount,
-                            style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${MerchantConstants.labelCount}: ${merchant.currentDeviceCount}',
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                          ),
-                        ],
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              MerchantConstants.labelTerminalCount,
+                              style: TextStyle(fontSize: 12, color: Color(0xFF6B7385), fontWeight: FontWeight.w500),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${MerchantConstants.labelCount}: ${merchant.currentDeviceCount}',
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF181B24)),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -843,20 +1293,15 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
   }
 
   void _showAddStoreDialog(BuildContext parentContext, MerchantItemModel merchant) {
-    showDialog(
-      context: parentContext,
-      builder: (dialogContext) {
-        return _AddStoreDialog(
-          parentContext: parentContext,
-          merchant: merchant,
-        );
-      },
+    _showBottomSheet(
+      parentContext,
+      _AddStoreDialog(parentContext: parentContext, merchant: merchant),
     );
   }
 
   // Stores Tab View (Container Card List View)
   Widget _buildStoresTabContent(BuildContext context, MerchantLoaded state) {
-    final stores = state.selectedMerchantStores;
+    final stores = state.filteredStores;
     final merchant = state.selectedMerchant;
 
     return Padding(
@@ -864,26 +1309,37 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Row 1: Search Field in its own row
+          // Row 1: Search Field wired to live filter
           TextField(
+            controller: _storeSearchController,
+            onChanged: (val) => context.read<MerchantCubit>().searchStores(val),
             decoration: InputDecoration(
               hintText: MerchantConstants.searchStoresPlaceholder,
-              hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-              prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF94A3B8)),
+              hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF9199A9)),
+              prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF9199A9)),
+              suffixIcon: state.storeSearchQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF9199A9)),
+                      onPressed: () {
+                        _storeSearchController.clear();
+                        context.read<MerchantCubit>().searchStores('');
+                      },
+                    )
+                  : null,
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               filled: true,
-              fillColor: const Color(0xFFF8FAFC),
+              fillColor: const Color(0xFFF6F7F9),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                borderSide: const BorderSide(color: Color(0xFFDDE0E7)),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                borderSide: const BorderSide(color: Color(0xFFDDE0E7)),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+                borderSide: const BorderSide(color: Color(0xFF1090F0), width: 1.5),
               ),
             ),
           ),
@@ -897,13 +1353,13 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                   onPressed: merchant == null
                       ? null
                       : () => context.read<MerchantCubit>().selectMerchant(merchant.id),
-                  icon: const Icon(Icons.refresh_rounded, size: 16, color: Color(0xFF2563EB)),
+                  icon: const Icon(Icons.refresh_rounded, size: 16, color: Color(0xFF1090F0)),
                   label: const Text(
                     MerchantConstants.btnRefresh,
-                    style: TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.bold, fontSize: 13),
+                    style: TextStyle(color: Color(0xFF1090F0), fontWeight: FontWeight.bold, fontSize: 13),
                   ),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFBFDBFE)),
+                    side: const BorderSide(color: Color(0xFFD9EDFF)),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
@@ -921,7 +1377,7 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                     style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: const Color(0xFF1090F0),
                     elevation: 0,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -941,11 +1397,11 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: const Color(0xFFDDE0E7)),
               ),
               child: const Text(
                 MerchantConstants.noStoresFound,
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 13, color: Color(0xFF6B7385)),
               ),
             )
           else
@@ -958,7 +1414,7 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
   }
 
   Widget _buildStoreContainerCard(StoreItemModel store) {
-    final activationDateStr = store.updatedTs > 0 ? _formatDate(store.updatedTs) : '27/08/2026, 15:05:26';
+    final activationDateStr = store.updatedTs > 0 ? _formatDate(store.updatedTs) : '-';
 
     return Container(
       width: double.infinity,
@@ -966,10 +1422,10 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFDDE0E7)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+            color: const Color(0xFF181B24).withValues(alpha: 0.04),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -992,14 +1448,14 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                       height: 44,
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
-                          colors: [Color(0xFFEFF6FF), Color(0xFFDBEAFE)],
+                          colors: [Color(0xFFEEF7FF), Color(0xFFDBEAFE)],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFBFDBFE)),
+                        border: Border.all(color: const Color(0xFFD9EDFF)),
                       ),
-                      child: const Icon(Icons.storefront_rounded, size: 22, color: Color(0xFF2563EB)),
+                      child: const Icon(Icons.storefront_rounded, size: 22, color: Color(0xFF1090F0)),
                     ),
                     const SizedBox(width: 12),
 
@@ -1013,7 +1469,7 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF0F172A),
+                              color: Color(0xFF181B24),
                               letterSpacing: -0.2,
                             ),
                           ),
@@ -1022,7 +1478,7 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                             store.contactName.isNotEmpty
                                 ? 'Contact: ${store.contactName}'
                                 : 'Merchant: ${store.merchantName}',
-                            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF6B7385), fontWeight: FontWeight.w500),
                           ),
                         ],
                       ),
@@ -1032,35 +1488,43 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                     Column(
                       children: [
                         Tooltip(
-                          message: 'Edit Store',
+                          message: 'Store Details',
                           child: InkWell(
-                            onTap: () {},
+                            onTap: () => _showSnackBar(
+                              context,
+                              'Store update API is not configured yet for ${store.name}',
+                              isError: true,
+                            ),
                             borderRadius: BorderRadius.circular(10),
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFEFF6FF),
+                                color: const Color(0xFFEEF7FF),
                                 borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: const Color(0xFFBFDBFE)),
+                                border: Border.all(color: const Color(0xFFD9EDFF)),
                               ),
-                              child: Row(
+                              child: const Row(
                                 children: [
-                                  const Icon(Icons.edit_outlined, size: 14, color: Color(0xFF2563EB)),
-                                  const SizedBox(width: 4),
+                                  Icon(Icons.edit_outlined, size: 14, color: Color(0xFF1090F0)),
+                                  SizedBox(width: 4),
                                   Text(
                                     MerchantConstants.btnEdit,
-                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1090F0)),
                                   ),
                                 ],
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox( height: 8),
+                        const SizedBox(height: 8),
                         Tooltip(
                           message: 'Delete Store',
                           child: InkWell(
-                            onTap: () {},
+                            onTap: () => _showSnackBar(
+                              context,
+                              'Store delete API is not configured yet for ${store.name}',
+                              isError: true,
+                            ),
                             borderRadius: BorderRadius.circular(10),
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1069,13 +1533,13 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(color: const Color(0xFFFCA5A5)),
                               ),
-                              child: Row(
+                              child: const Row(
                                 children: [
-                                  const Icon(Icons.delete_outline_rounded, size: 14, color: Color(0xFFDC2626)),
-                                  const SizedBox(width: 4),
+                                  Icon(Icons.delete_outline_rounded, size: 14, color: Color(0xFFDC2626)),
+                                  SizedBox(width: 4),
                                   Text(
                                     MerchantConstants.btnDelete,
-                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFDC2626)),
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFDC2626)),
                                   ),
                                 ],
                               ),
@@ -1121,12 +1585,12 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             decoration: const BoxDecoration(
-              color: Color(0xFFF8FAFC),
+              color: Color(0xFFF6F7F9),
               borderRadius: BorderRadius.only(
                 bottomLeft: Radius.circular(16),
                 bottomRight: Radius.circular(16),
               ),
-              border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
+              border: Border(top: BorderSide(color: Color(0xFFECEEF2))),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1135,7 +1599,7 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFDCFCE7),
+                    color: const Color(0xFFECFDF5),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -1145,14 +1609,14 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                         width: 6,
                         height: 6,
                         decoration: const BoxDecoration(
-                          color: Color(0xFF16A34A),
+                          color: Color(0xFF047857),
                           shape: BoxShape.circle,
                         ),
                       ),
                       const SizedBox(width: 6),
                       Text(
                         store.status.isNotEmpty ? store.status.toUpperCase() : 'ACTIVE',
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF16A34A)),
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF047857)),
                       ),
                     ],
                   ),
@@ -1161,11 +1625,11 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                 // Activation Date
                 Row(
                   children: [
-                    const Icon(Icons.calendar_today_rounded, size: 12, color: Color(0xFF64748B)),
+                    const Icon(Icons.calendar_today_rounded, size: 12, color: Color(0xFF6B7385)),
                     const SizedBox(width: 6),
                     Text(
                       'Activated: $activationDateStr',
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF6B7385), fontWeight: FontWeight.w500),
                     ),
                   ],
                 ),
@@ -1219,33 +1683,44 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
 
   // Terminals Tab View (Dynamic Container Card List View)
   Widget _buildTerminalsTabContent(BuildContext context, MerchantLoaded state) {
-    final devices = state.selectedMerchantDevices;
+    final devices = state.filteredDevices;
 
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Search Field
+          // Search Field wired to live filter
           TextField(
+            controller: _terminalSearchController,
+            onChanged: (val) => context.read<MerchantCubit>().searchTerminals(val),
             decoration: InputDecoration(
               hintText: 'Search across all fields...',
-              hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-              prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF94A3B8)),
+              hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF9199A9)),
+              prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF9199A9)),
+              suffixIcon: state.terminalSearchQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF9199A9)),
+                      onPressed: () {
+                        _terminalSearchController.clear();
+                        context.read<MerchantCubit>().searchTerminals('');
+                      },
+                    )
+                  : null,
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               filled: true,
-              fillColor: const Color(0xFFF8FAFC),
+              fillColor: const Color(0xFFF6F7F9),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                borderSide: const BorderSide(color: Color(0xFFDDE0E7)),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                borderSide: const BorderSide(color: Color(0xFFDDE0E7)),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+                borderSide: const BorderSide(color: Color(0xFF1090F0), width: 1.5),
               ),
             ),
           ),
@@ -1260,11 +1735,11 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: const Color(0xFFDDE0E7)),
               ),
               child: const Text(
                 MerchantConstants.noTerminalsFound,
-                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                style: TextStyle(fontSize: 13, color: Color(0xFF6B7385)),
               ),
             )
           else
@@ -1286,10 +1761,10 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFDDE0E7)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+            color: const Color(0xFF181B24).withValues(alpha: 0.04),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -1328,12 +1803,12 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                               children: [
                                 const Text(
                                   'SERIAL NUMBER',
-                                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF64748B), letterSpacing: 0.5),
+                                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF6B7385), letterSpacing: 0.5),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   serialNumber,
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF181B24)),
                                 ),
                               ],
                             ),
@@ -1344,12 +1819,12 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                               children: [
                                 const Text(
                                   'TERMINAL ID',
-                                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF64748B), letterSpacing: 0.5),
+                                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF6B7385), letterSpacing: 0.5),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   terminalId,
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF181B24)),
                                 ),
                               ],
                             ),
@@ -1360,22 +1835,25 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                     Tooltip(
                       message: 'View Terminal Logs',
                       child: InkWell(
-                        onTap: () {},
+                        onTap: () => Navigator.of(context).pushNamed(
+                          AppRoutes.deviceDetail,
+                          arguments: device,
+                        ),
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFEFF6FF),
+                            color: const Color(0xFFEEF7FF),
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFBFDBFE)),
+                            border: Border.all(color: const Color(0xFFD9EDFF)),
                           ),
-                          child: Row(
+                          child: const Row(
                             children: [
-                              const Icon(Icons.visibility_rounded, size: 16, color: Color(0xFF2563EB)),
-                              const SizedBox(width: 4),
+                              Icon(Icons.visibility_rounded, size: 16, color: Color(0xFF1090F0)),
+                              SizedBox(width: 4),
                               Text(
                                 MerchantConstants.btnLogs,
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1090F0)),
                               ),
                             ],
                           ),
@@ -1386,36 +1864,38 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                 ),
                 if (device.modelName.isNotEmpty || device.storeName.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  Row(
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 4,
                     children: [
-                      if (device.modelName.isNotEmpty) ...[
+                      if (device.modelName.isNotEmpty)
                         Text(
                           'Model: ${device.modelName}',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w500),
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF3E4453), fontWeight: FontWeight.w500),
                         ),
-                        const SizedBox(width: 16),
-                      ],
-                      if (device.storeName.isNotEmpty) ...[
+                      if (device.storeName.isNotEmpty)
                         Text(
                           'Store: ${device.storeName}',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w500),
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF3E4453), fontWeight: FontWeight.w500),
                         ),
-                      ],
                     ],
                   ),
                 ],
                 const SizedBox(height: 14),
-                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                const Divider(height: 1, color: Color(0xFFECEEF2)),
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     const Text(
                       MerchantConstants.labelTransactions,
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF6B7385)),
                     ),
                     const SizedBox(width: 12),
                     ElevatedButton.icon(
-                      onPressed: () {},
+                      onPressed: () => Navigator.of(context).pushNamed(
+                        AppRoutes.deviceDetail,
+                        arguments: device,
+                      ),
                       icon: const Icon(Icons.credit_card_rounded, size: 14, color: Colors.white),
                       label: const Text(MerchantConstants.labelCard, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
                       style: ElevatedButton.styleFrom(
@@ -1427,7 +1907,10 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
                     ),
                     const SizedBox(width: 8),
                     ElevatedButton.icon(
-                      onPressed: () {},
+                      onPressed: () => Navigator.of(context).pushNamed(
+                        AppRoutes.deviceDetail,
+                        arguments: device,
+                      ),
                       icon: const Icon(Icons.qr_code_scanner_rounded, size: 14, color: Colors.white),
                       label: const Text(MerchantConstants.labelUpi, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
                       style: ElevatedButton.styleFrom(
@@ -1471,14 +1954,18 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
             children: [
               const Text(
                 MerchantConstants.schedulePackageFilesTitle,
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF181B24)),
               ),
               ElevatedButton.icon(
-                onPressed: () {},
+                onPressed: () => _showSnackBar(
+                  context,
+                  'Package file upload is managed from the web portal.',
+                  isError: true,
+                ),
                 icon: const Icon(Icons.add_rounded, size: 16, color: Colors.white),
                 label: const Text(MerchantConstants.btnAddPackageFile, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
+                  backgroundColor: const Color(0xFF1090F0),
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   elevation: 0,
@@ -1503,10 +1990,10 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFDDE0E7)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+            color: const Color(0xFF181B24).withValues(alpha: 0.03),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -1518,11 +2005,11 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: const Color(0xFFEFF6FF),
+              color: const Color(0xFFEEF7FF),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFBFDBFE)),
+              border: Border.all(color: const Color(0xFFD9EDFF)),
             ),
-            child: const Icon(Icons.android_rounded, size: 22, color: Color(0xFF2563EB)),
+            child: const Icon(Icons.android_rounded, size: 22, color: Color(0xFF1090F0)),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -1531,19 +2018,23 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
               children: [
                 Text(
                   file.fileName,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF181B24)),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   'Size: ${file.fileSizeInMB} MB  •  Ext: .${file.extensionType}',
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF6B7385), fontWeight: FontWeight.w500),
                 ),
               ],
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.download_rounded, size: 20, color: Color(0xFF2563EB)),
-            onPressed: () {},
+            icon: const Icon(Icons.download_rounded, size: 20, color: Color(0xFF1090F0)),
+            onPressed: () => _showSnackBar(
+              context,
+              'Download for ${file.fileName} is available from the web portal.',
+              isError: true,
+            ),
             tooltip: MerchantConstants.tooltipDownloadFile,
           ),
         ],
@@ -1554,9 +2045,10 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
   Widget _buildDetailRow({
     required IconData icon,
     required String text,
-    Color iconBgColor = const Color(0xFFEFF6FF),
-    Color iconColor = const Color(0xFF2563EB),
-    Color textColor = const Color(0xFF475569),
+    Color iconBgColor = AppTheme.primaryBlueTint,
+    Color iconColor = AppTheme.primaryBlue,
+    Color textColor = AppTheme.textHeading,
+    FontWeight fontWeight = FontWeight.w700,
   }) {
     return Row(
       children: [
@@ -1574,8 +2066,9 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
           child: Text(
             text,
             style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+              fontSize: 13.5,
+              fontWeight: fontWeight,
+              height: 1.45,
               color: textColor,
             ),
           ),
@@ -1600,16 +2093,16 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: const Color(0xFFDDE0E7)),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                color: const Color(0xFF181B24).withValues(alpha: 0.04),
                 blurRadius: 4,
                 offset: const Offset(0, 1),
               ),
             ],
           ),
-          child: Icon(icon, size: 16, color: const Color(0xFF64748B)),
+          child: Icon(icon, size: 16, color: const Color(0xFF6B7385)),
         ),
       ),
     );
@@ -1637,20 +2130,23 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
           ];
 
     final selectedIndex = state.selectedTab;
+    _syncTabControllerWithState(state);
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
       child: Row(
         children: List.generate(tabs.length, (index) {
           final isSelected = index == selectedIndex;
           return InkWell(
-            onTap: () => context.read<MerchantCubit>().changeTab(index),
+            key: _tabHeaderKeys[index],
+            onTap: () => _selectTab(index),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               decoration: BoxDecoration(
                 border: Border(
                   bottom: BorderSide(
-                    color: isSelected ? const Color(0xFF2563EB) : Colors.transparent,
+                    color: isSelected ? AppTheme.appAccentBlue : Colors.transparent,
                     width: 2,
                   ),
                 ),
@@ -1658,15 +2154,72 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
               child: Text(
                 tabs[index],
                 style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                  color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.4,
+                  color: isSelected ? AppTheme.primaryBlue : AppTheme.textSecondary,
                 ),
               ),
             ),
           );
         }),
       ),
+    );
+  }
+
+  Widget _buildSwipeableTabContent(
+    BuildContext context,
+    MerchantLoaded state,
+    MerchantItemModel merchant,
+  ) {
+    final pages = state.selectedStore != null
+        ? [
+            _buildOverviewTabContent(context, state, merchant),
+            _buildTerminalsTabContent(context, state),
+            _buildEmptyTabBoxContent(
+              message: MerchantConstants.noParametersFound,
+              buttonLabel: MerchantConstants.btnDesignParameters,
+            ),
+            _buildEmptyTabBoxContent(
+              message: MerchantConstants.noConfigFilesFound,
+              buttonLabel: MerchantConstants.btnAddConfigFiles,
+            ),
+            _buildPackageFilesTabContent(context, state),
+            _buildEmptyTabBoxContent(
+              message: MerchantConstants.noRkiFound,
+              buttonLabel: MerchantConstants.btnAddRki,
+            ),
+          ]
+        : [
+            _buildOverviewTabContent(context, state, merchant),
+            _buildStoresTabContent(context, state),
+            _buildTerminalsTabContent(context, state),
+            _buildEmptyTabBoxContent(
+              message: MerchantConstants.noParametersFound,
+              buttonLabel: MerchantConstants.btnDesignParameters,
+            ),
+            _buildEmptyTabBoxContent(
+              message: MerchantConstants.noConfigFilesFound,
+              buttonLabel: MerchantConstants.btnAddConfigFiles,
+            ),
+            _buildPackageFilesTabContent(context, state),
+            _buildEmptyTabBoxContent(
+              message: MerchantConstants.noRkiFound,
+              buttonLabel: MerchantConstants.btnAddRki,
+            ),
+          ];
+
+    final activeIndex = state.selectedTab.clamp(0, pages.length - 1);
+
+    return _AutoHeightPageView(
+      controller: _tabPageController,
+      currentIndex: activeIndex,
+      children: pages,
+      onPageChanged: (index) {
+        if (_isProgrammaticTabChange) return;
+        context.read<MerchantCubit>().changeTab(index);
+        _scrollTabHeaderIntoView(index);
+      },
     );
   }
 
@@ -1680,9 +2233,9 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
         decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
+          color: const Color(0xFFF6F7F9),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFCBD5E1), width: 1),
+          border: Border.all(color: const Color(0xFFC3C8D3), width: 1),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -1693,16 +2246,20 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 13,
-                color: Color(0xFF64748B),
+                color: Color(0xFF6B7385),
                 fontWeight: FontWeight.w500,
                 height: 1.4,
               ),
             ),
             const SizedBox(height: 20),
             ElevatedButton(
-              onPressed: () {},
+              onPressed: () => _showSnackBar(
+                context,
+                '$buttonLabel is available from the web portal.',
+                isError: true,
+              ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2563EB),
+                backgroundColor: const Color(0xFF1090F0),
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -1725,7 +2282,190 @@ class _MerchantManagementContentState extends State<_MerchantManagementContent> 
   }
 }
 
-// Add New Merchant Dialog (Matching User Management Dialog UI)
+// Shared Bottom Sheet Shell matching app-wide modal style
+class _SheetShell extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final bool disableClose;
+  final VoidCallback? onClose;
+  final Widget child;
+
+  const _SheetShell({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.disableClose = false,
+    this.onClose,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.88;
+
+    return PopScope(
+      onPopInvokedWithResult: (didPop, result) {
+        FocusManager.instance.primaryFocus?.unfocus();
+      },
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0.96, end: 1.0),
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          builder: (context, scale, sheetChild) {
+            return Transform.scale(
+              scale: scale,
+              alignment: Alignment.bottomCenter,
+              child: sheetChild,
+            );
+          },
+          child: Container(
+            constraints: BoxConstraints(maxWidth: 560, maxHeight: maxSheetHeight),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF6F7F9),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+                physics: const BouncingScrollPhysics(),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFC3C8D3),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1090F0).withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(icon, color: const Color(0xFF1090F0), size: 20),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: AppTheme.modalTitleStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.textHeading,
+                                ),
+                              ),
+                              if (subtitle != null && subtitle!.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  subtitle!,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.textSecondary,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          onPressed: disableClose
+                              ? null
+                              : (onClose ?? () {
+                                  FocusManager.instance.primaryFocus?.unfocus();
+                                  Navigator.of(context).pop();
+                                }),
+                          icon: const Icon(Icons.close, size: 20, color: Color(0xFF6B7385)),
+                        ),
+                      ],
+                    ),
+                    const Divider(color: Color(0xFFDDE0E7), height: 22),
+                    child,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+InputDecoration _merchantInputDecoration(
+  String label, {
+  IconData? prefixIcon,
+  String? hintText,
+  bool disabled = false,
+}) {
+  return InputDecoration(
+    labelText: label,
+    hintText: hintText,
+    isDense: true,
+    errorMaxLines: 2,
+    prefixIcon: prefixIcon != null
+        ? Icon(prefixIcon, size: 18, color: const Color(0xFF6B7385))
+        : null,
+    labelStyle: const TextStyle(
+      color: AppTheme.textBody,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+    ),
+    hintStyle: const TextStyle(
+      color: AppTheme.textPlaceholder,
+      fontSize: 12.5,
+      fontWeight: FontWeight.w400,
+    ),
+    filled: true,
+    fillColor: disabled ? AppTheme.backgroundColor : Colors.white,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: const BorderSide(color: AppTheme.borderColor, width: 1),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: const BorderSide(color: AppTheme.borderColor, width: 1),
+    ),
+    disabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: const BorderSide(color: AppTheme.borderColor, width: 1),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: const BorderSide(color: AppTheme.primaryBlueFocus, width: 1.5),
+    ),
+    errorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: const BorderSide(color: AppTheme.danger, width: 1),
+    ),
+    focusedErrorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: const BorderSide(color: AppTheme.danger, width: 1.5),
+    ),
+  );
+}
+
+// Add New Merchant Bottom Sheet (exact 8 web fields in 4x2 layout)
 class _AddMerchantDialog extends StatefulWidget {
   final BuildContext parentContext;
 
@@ -1736,14 +2476,16 @@ class _AddMerchantDialog extends StatefulWidget {
 }
 
 class _AddMerchantDialogState extends State<_AddMerchantDialog> {
+  final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _merchantIdController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
   final _contactNameController = TextEditingController();
   final _maxDeviceCountController = TextEditingController();
+  final _maxRkiCountController = TextEditingController();
 
-  String? _merchantIdError;
+  String? _mfaRequired;
   bool _isSubmitting = false;
 
   @override
@@ -1754,326 +2496,736 @@ class _AddMerchantDialogState extends State<_AddMerchantDialog> {
     _phoneController.dispose();
     _contactNameController.dispose();
     _maxDeviceCountController.dispose();
+    _maxRkiCountController.dispose();
     super.dispose();
   }
 
   void _dismissKeyboardAndPop() {
-    FocusScope.of(context).unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).pop();
   }
 
   Future<void> _submit() async {
-    FocusScope.of(context).unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
-
-    final name = _nameController.text.trim();
-    final merchantGivenId = _merchantIdController.text.trim();
-    final email = _emailController.text.trim();
-    final phone = _phoneController.text.trim();
-    final contactName = _contactNameController.text.trim();
-    final maxDeviceCount = _maxDeviceCountController.text.trim();
-
-    if (merchantGivenId.length != 15 || !RegExp(r'^\d{15}$').hasMatch(merchantGivenId)) {
-      setState(() {
-        _merchantIdError = MerchantConstants.errMerchantIdLength;
-      });
-      return;
-    } else {
-      setState(() {
-        _merchantIdError = null;
-      });
-    }
-
-    if (name.isEmpty) return;
-
-    setState(() {
-      _isSubmitting = true;
-    });
+    if (!_formKey.currentState!.validate()) return;
 
     final messenger = ScaffoldMessenger.of(widget.parentContext);
+    final cubit = widget.parentContext.read<MerchantCubit>();
+    setState(() => _isSubmitting = true);
 
-    final success = await widget.parentContext.read<MerchantCubit>().createNewMerchant(
-      name: name,
-      email: email,
-      phone: phone,
-      merchantGivenId: merchantGivenId,
-      contactName: contactName,
-      maxDeviceCount: maxDeviceCount.isNotEmpty ? maxDeviceCount : '10',
+    final result = await cubit.createNewMerchant(
+      name: _nameController.text.trim(),
+      email: _emailController.text.trim(),
+      phone: _phoneController.text.trim(),
+      merchantGivenId: _merchantIdController.text.trim(),
+      contactName: _contactNameController.text.trim(),
+      isOtpRequired: _mfaRequired ?? 'FALSE',
+      maxDeviceCount: _maxDeviceCountController.text.trim(),
+      maxRkiCount: _maxRkiCountController.text.trim(),
     );
 
-    if (mounted) {
-      setState(() {
-        _isSubmitting = false;
-      });
-      if (success) {
-        Navigator.of(context).pop();
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text(MerchantConstants.merchantCreatedSuccess),
-            backgroundColor: Color(0xFF10B981),
-          ),
-        );
-      } else {
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Failed to create merchant'),
-            backgroundColor: Color(0xFFEF4444),
-          ),
-        );
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (result.success) {
+      Navigator.of(context).pop();
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(result.message),
+        backgroundColor: result.success ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SheetShell(
+      icon: Icons.storefront_rounded,
+      title: MerchantConstants.addMerchantTitle,
+      subtitle: MerchantConstants.addMerchantSubtitle,
+      disableClose: _isSubmitting,
+      onClose: _dismissKeyboardAndPop,
+      child: Form(
+        key: _formKey,
+        autovalidateMode: AutovalidateMode.disabled,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Row 1: Merchant Name * | Merchant Id *
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _nameController,
+                    textCapitalization: TextCapitalization.words,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      MerchantConstants.labelMerchantNameInput,
+                      prefixIcon: Icons.storefront_outlined,
+                      hintText: MerchantConstants.hintMerchantName,
+                    ),
+                    validator: (val) =>
+                        (val == null || val.trim().isEmpty) ? 'Merchant name is required' : null,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _merchantIdController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(15),
+                    ],
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      MerchantConstants.labelMerchantIdInput,
+                      prefixIcon: Icons.badge_outlined,
+                      hintText: MerchantConstants.hintMerchantId,
+                    ),
+                    validator: (val) {
+                      final trimmed = val?.trim() ?? '';
+                      if (trimmed.length != 15 || !RegExp(r'^\d{15}$').hasMatch(trimmed)) {
+                        return MerchantConstants.errMerchantIdLength;
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Row 2: Merchant Email * | Merchant Phone *
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      MerchantConstants.labelMerchantEmailInput,
+                      prefixIcon: Icons.email_outlined,
+                      hintText: MerchantConstants.hintMerchantEmail,
+                    ),
+                    validator: (val) {
+                      final trimmed = val?.trim() ?? '';
+                      if (trimmed.isEmpty) return 'Email is required';
+                      if (!RegExp(r'^[\w\-.]+@([\w-]+\.)+[\w-]{2,}$').hasMatch(trimmed)) {
+                        return 'Enter valid email address';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _phoneController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(10),
+                    ],
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      MerchantConstants.labelMerchantPhoneInput,
+                      prefixIcon: Icons.phone_outlined,
+                      hintText: MerchantConstants.hintMerchantPhone,
+                    ),
+                    validator: (val) {
+                      final trimmed = val?.trim() ?? '';
+                      if (trimmed.length != 10 || !RegExp(r'^\d{10}$').hasMatch(trimmed)) {
+                        return 'Phone must be 10 digits';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Row 3: Contact Name * | MFA Required *
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _contactNameController,
+                    textCapitalization: TextCapitalization.words,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      MerchantConstants.labelContactNameInput,
+                      prefixIcon: Icons.person_outline_rounded,
+                      hintText: MerchantConstants.hintContactName,
+                    ),
+                    validator: (val) =>
+                        (val == null || val.trim().isEmpty) ? 'Contact name is required' : null,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _mfaRequired,
+                    isExpanded: true,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF181B24),
+                    ),
+                    decoration: _merchantInputDecoration(
+                      MerchantConstants.labelMfaRequiredInput,
+                      prefixIcon: Icons.verified_user_outlined,
+                      hintText: MerchantConstants.hintSelectMfa,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    items: const [
+                      DropdownMenuItem(value: 'TRUE', child: Text('YES')),
+                      DropdownMenuItem(value: 'FALSE', child: Text('NO')),
+                    ],
+                    onChanged: (val) => setState(() => _mfaRequired = val),
+                    validator: (val) =>
+                        (val == null || val.isEmpty) ? 'Select MFA option' : null,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Row 4: Max Device Count * | Max RKI Count *
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _maxDeviceCountController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      MerchantConstants.labelMaxDeviceCountInput,
+                      prefixIcon: Icons.devices_outlined,
+                      hintText: MerchantConstants.hintMaxDeviceCount,
+                    ),
+                    validator: (val) {
+                      final trimmed = val?.trim() ?? '';
+                      final parsed = int.tryParse(trimmed);
+                      if (parsed == null || parsed <= 0) {
+                        return 'Enter valid device limit';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _maxRkiCountController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      MerchantConstants.labelMaxRkiCountInput,
+                      prefixIcon: Icons.vpn_key_outlined,
+                      hintText: MerchantConstants.hintMaxRkiCount,
+                    ),
+                    validator: (val) {
+                      final trimmed = val?.trim() ?? '';
+                      final parsed = int.tryParse(trimmed);
+                      if (parsed == null || parsed < 0) {
+                        return 'Enter valid RKI limit';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+
+            // Action Buttons
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                OutlinedButton(
+                  onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF3E4453),
+                    side: const BorderSide(color: Color(0xFFC3C8D3)),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text(
+                    MerchantConstants.btnCancel,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  onPressed: _isSubmitting ? null : _submit,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1090F0),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 11),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: _isSubmitting
+                      ? const CustomDualRingLoader(size: 20, onDarkBackground: true)
+                      : const Text(
+                          MerchantConstants.btnSubmit,
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// Edit Merchant Bottom Sheet (exact 5 web fields: Name & ID disabled, Phone, Contact Name, MFA Required)
+class _EditMerchantDialog extends StatefulWidget {
+  final BuildContext parentContext;
+  final MerchantItemModel merchant;
+
+  const _EditMerchantDialog({
+    required this.parentContext,
+    required this.merchant,
+  });
+
+  @override
+  State<_EditMerchantDialog> createState() => _EditMerchantDialogState();
+}
+
+class _EditMerchantDialogState extends State<_EditMerchantDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _merchantIdController;
+  late final TextEditingController _phoneController;
+  late final TextEditingController _contactNameController;
+  late String _mfaRequired;
+  late final String _initialPhone;
+  late final String _initialContactName;
+  late final String _initialMfa;
+  bool _hasChanges = false;
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final m = widget.merchant;
+    _nameController = TextEditingController(text: m.name);
+    _merchantIdController = TextEditingController(text: m.merchantGivenId);
+    _phoneController = TextEditingController(text: m.phone);
+    _contactNameController = TextEditingController(text: m.contactName);
+    _mfaRequired = m.isOtpRequired ? 'true' : 'false';
+
+    _initialPhone = _phoneController.text;
+    _initialContactName = _contactNameController.text;
+    _initialMfa = _mfaRequired;
+
+    _phoneController.addListener(_onChanged);
+    _contactNameController.addListener(_onChanged);
+  }
+
+  void _onChanged() {
+    final changed = _phoneController.text != _initialPhone ||
+        _contactNameController.text != _initialContactName ||
+        _mfaRequired != _initialMfa;
+    if (changed != _hasChanges) {
+      setState(() => _hasChanges = changed);
+    }
+  }
+
+  @override
+  void dispose() {
+    _phoneController.removeListener(_onChanged);
+    _contactNameController.removeListener(_onChanged);
+    _nameController.dispose();
+    _merchantIdController.dispose();
+    _phoneController.dispose();
+    _contactNameController.dispose();
+    super.dispose();
+  }
+
+  void _dismissKeyboardAndPop() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _submit() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (!_formKey.currentState!.validate()) return;
+
+    final messenger = ScaffoldMessenger.of(widget.parentContext);
+    final cubit = widget.parentContext.read<MerchantCubit>();
+    setState(() => _isSubmitting = true);
+
+    final result = await cubit.updateMerchantDetails(
+      id: widget.merchant.id,
+      phone: _phoneController.text.trim(),
+      contactName: _contactNameController.text.trim(),
+      isOtpRequired: _mfaRequired.toUpperCase(),
+    );
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+    if (result.success) {
+      Navigator.of(context).pop();
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(result.message),
+        backgroundColor: result.success ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canSubmit = !_isSubmitting && _hasChanges;
+
+    return _SheetShell(
+      icon: Icons.edit_rounded,
+      title: MerchantConstants.editMerchantTitle,
+      subtitle: MerchantConstants.editMerchantSubtitle,
+      disableClose: _isSubmitting,
+      onClose: _dismissKeyboardAndPop,
+      child: Form(
+        key: _formKey,
+        autovalidateMode: AutovalidateMode.disabled,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Row 1: Merchant Name (disabled) | Merchant Id (disabled)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _nameController,
+                    enabled: false,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF6B7385)),
+                    decoration: _merchantInputDecoration(
+                      MerchantConstants.labelMerchantNameReadOnly,
+                      prefixIcon: Icons.storefront_outlined,
+                      disabled: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _merchantIdController,
+                    enabled: false,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF6B7385)),
+                    decoration: _merchantInputDecoration(
+                      MerchantConstants.labelMerchantIdReadOnly,
+                      prefixIcon: Icons.badge_outlined,
+                      disabled: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Row 2: Merchant Phone * | Contact Name *
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _phoneController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(10),
+                    ],
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      MerchantConstants.labelMerchantPhoneInput,
+                      prefixIcon: Icons.phone_outlined,
+                      hintText: MerchantConstants.hintMerchantPhone,
+                    ),
+                    validator: (val) {
+                      final trimmed = val?.trim() ?? '';
+                      if (trimmed.length != 10 || !RegExp(r'^\d{10}$').hasMatch(trimmed)) {
+                        return 'Phone must be 10 digits';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _contactNameController,
+                    textCapitalization: TextCapitalization.words,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      MerchantConstants.labelContactNameInput,
+                      prefixIcon: Icons.person_outline_rounded,
+                      hintText: MerchantConstants.hintContactName,
+                    ),
+                    validator: (val) =>
+                        (val == null || val.trim().isEmpty) ? 'Contact name is required' : null,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Row 3: MFA Required * (full width)
+            DropdownButtonFormField<String>(
+              initialValue: _mfaRequired,
+              isExpanded: true,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF181B24),
+              ),
+              decoration: _merchantInputDecoration(
+                MerchantConstants.labelMfaRequiredInput,
+                prefixIcon: Icons.verified_user_outlined,
+                hintText: MerchantConstants.hintSelectMfa,
+              ),
+              borderRadius: BorderRadius.circular(12),
+              items: const [
+                DropdownMenuItem(value: 'true', child: Text('YES')),
+                DropdownMenuItem(value: 'false', child: Text('NO')),
+              ],
+              onChanged: (val) {
+                if (val == null) return;
+                _mfaRequired = val;
+                _onChanged();
+              },
+              validator: (val) =>
+                  (val == null || val.isEmpty) ? 'Select MFA option' : null,
+            ),
+            const SizedBox(height: 18),
+
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                OutlinedButton(
+                  onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF3E4453),
+                    side: const BorderSide(color: Color(0xFFC3C8D3)),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text(
+                    MerchantConstants.btnCancel,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  onPressed: canSubmit ? _submit : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1090F0),
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: const Color(0xFF93C5FD),
+                    disabledForegroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 11),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: _isSubmitting
+                      ? const CustomDualRingLoader(size: 20, onDarkBackground: true)
+                      : const Text(
+                          MerchantConstants.btnSubmit,
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// Upload Merchants Bottom Sheet (matching web Excel bulk upload dialog)
+class _UploadMerchantsDialog extends StatefulWidget {
+  const _UploadMerchantsDialog();
+
+  @override
+  State<_UploadMerchantsDialog> createState() => _UploadMerchantsDialogState();
+}
+
+class _UploadMerchantsDialogState extends State<_UploadMerchantsDialog> {
+  String? _selectedFileName;
+  String? _errorMessage;
+
+  Future<void> _pickFile() async {
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['xlsx'],
+      );
+      if (picked == null) return;
+      if (!picked.name.toLowerCase().endsWith('.xlsx')) {
+        setState(() => _errorMessage = 'Please select an Excel workbook (.xlsx) file.');
+        return;
       }
+      setState(() {
+        _selectedFileName = picked.name;
+        _errorMessage = null;
+      });
+    } catch (e) {
+      setState(() => _errorMessage = 'Could not open file picker: $e');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      onPopInvokedWithResult: (didPop, result) {
-        FocusScope.of(context).unfocus();
-        FocusManager.instance.primaryFocus?.unfocus();
-      },
-      child: Dialog(
-        backgroundColor: const Color(0xFFF8FAFC),
-        surfaceTintColor: const Color(0xFFF8FAFC),
-        elevation: 12,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 520),
-          padding: const EdgeInsets.all(24),
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header with Icon Badge
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF2563EB).withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.storefront_rounded,
-                            color: Color(0xFF2563EB),
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: const [
-                            Text(
-                              MerchantConstants.addMerchantTitle,
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.3,
-                                color: Color(0xFF0F172A),
-                              ),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              'Enter merchant details to create \n new merchant',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF64748B),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+    return _SheetShell(
+      icon: Icons.cloud_upload_rounded,
+      title: MerchantConstants.uploadMerchantsTitle,
+      subtitle: MerchantConstants.uploadMerchantsSubtitle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: _pickFile,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: _selectedFileName != null ? const Color(0xFF1090F0) : const Color(0xFFC3C8D3),
+                ),
+              ),
+              child: Column(
+                children: [
+                  Icon(
+                    _selectedFileName != null
+                        ? Icons.description_rounded
+                        : Icons.cloud_upload_outlined,
+                    size: 36,
+                    color: const Color(0xFF1090F0),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _selectedFileName ?? 'Tap to browse file',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF2A2F3B),
                     ),
-                    IconButton(
-                      onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
-                      icon: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.close, size: 18, color: Color(0xFF64748B)),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                const Divider(color: Color(0xFFE2E8F0), height: 1),
-                const SizedBox(height: 20),
-
-                // Form Fields (Row 1: Name & Id)
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildInputField(
-                        controller: _nameController,
-                        label: MerchantConstants.labelMerchantNameInput,
-                        prefixIcon: Icons.storefront_rounded,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildInputField(
-                        controller: _merchantIdController,
-                        label: MerchantConstants.labelMerchantIdInput,
-                        prefixIcon: Icons.badge_outlined,
-                        keyboardType: TextInputType.number,
-                        errorText: _merchantIdError,
-                        onChanged: (_) {
-                          if (_merchantIdError != null) {
-                            setState(() {
-                              _merchantIdError = null;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-
-                // Row 2: Email
-                _buildInputField(
-                  controller: _emailController,
-                  label: MerchantConstants.labelMerchantEmailInput,
-                  prefixIcon: Icons.email_outlined,
-                  keyboardType: TextInputType.emailAddress,
-                ),
-                const SizedBox(height: 14),
-
-                // Row 3: Phone
-                _buildInputField(
-                  controller: _phoneController,
-                  label: MerchantConstants.labelMerchantPhoneInput,
-                  prefixIcon: Icons.phone_outlined,
-                  keyboardType: TextInputType.phone,
-                ),
-                const SizedBox(height: 14),
-
-                // Row 4: Contact Name
-                _buildInputField(
-                  controller: _contactNameController,
-                  label: MerchantConstants.labelContactNameInput,
-                  prefixIcon: Icons.person_outline_rounded,
-                ),
-                const SizedBox(height: 14),
-
-                // Row 5: Max Device Count
-                _buildInputField(
-                  controller: _maxDeviceCountController,
-                  label: MerchantConstants.labelMaxDeviceCountInput,
-                  prefixIcon: Icons.devices_outlined,
-                  keyboardType: TextInputType.number,
-                ),
-                const SizedBox(height: 24),
-
-                // Action Buttons Row
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    OutlinedButton(
-                      onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF475569),
-                        side: const BorderSide(color: Color(0xFFCBD5E1)),
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: const Text(
-                        MerchantConstants.btnCancel,
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    ElevatedButton(
-                      onPressed: _isSubmitting ? null : _submit,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2563EB),
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: _isSubmitting
-                          ? const CustomDualRingLoader(
-                              size: 20,
-                              onDarkBackground: true,
-                            )
-                          : const Text(
-                              MerchantConstants.btnSubmit,
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                            ),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _selectedFileName != null
+                        ? 'Tap to change file'
+                        : 'Excel workbook (.xlsx) only',
+                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7385)),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildInputField({
-    required TextEditingController controller,
-    required String label,
-    IconData? prefixIcon,
-    TextInputType keyboardType = TextInputType.text,
-    String? errorText,
-    ValueChanged<String>? onChanged,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TextField(
-          controller: controller,
-          keyboardType: keyboardType,
-          onChanged: onChanged,
-          style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
-          decoration: InputDecoration(
-            labelText: label,
-            labelStyle: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-            prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 18, color: const Color(0xFF64748B)) : null,
-            filled: true,
-            fillColor: Colors.white,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+          if (_selectedFileName != null) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => setState(() => _selectedFileName = null),
+                icon: const Icon(Icons.close_rounded, size: 16),
+                label: const Text('Remove file', style: TextStyle(fontSize: 12)),
+              ),
             ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: errorText != null ? const Color(0xFFEF4444) : const Color(0xFFCBD5E1)),
+          ],
+          if (_errorMessage != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _errorMessage!,
+              style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626), fontWeight: FontWeight.w500),
             ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: errorText != null ? const Color(0xFFEF4444) : const Color(0xFF2563EB), width: 1.5),
-            ),
-          ),
-        ),
-        if (errorText != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            errorText,
-            style: const TextStyle(fontSize: 11, color: Color(0xFFEF4444), fontWeight: FontWeight.w500),
+          ],
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).pop(),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF3E4453),
+                  side: const BorderSide(color: Color(0xFFC3C8D3)),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Text(
+                  MerchantConstants.btnCancel,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 10),
+              ElevatedButton(
+                onPressed: _selectedFileName == null
+                    ? null
+                    : () {
+                        setState(
+                          () => _errorMessage =
+                              'Bulk Excel parsing is not enabled on mobile yet. Please complete upload on the web portal.',
+                        );
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1090F0),
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: const Color(0xFF93C5FD),
+                  disabledForegroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 11),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Text(
+                  MerchantConstants.btnUpload,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
           ),
         ],
-      ],
+      ),
     );
   }
 }
 
-// Change Device Limit Dialog (Matching User Management Dialog UI)
+// Change Device Limit Bottom Sheet
 class _ChangeDeviceLimitDialog extends StatefulWidget {
   final BuildContext parentContext;
   final MerchantItemModel merchant;
@@ -2096,7 +3248,7 @@ class _ChangeDeviceLimitDialogState extends State<_ChangeDeviceLimitDialog> {
   void initState() {
     super.initState();
     _limitController = TextEditingController(
-      text: widget.merchant.maxDeviceCount > 0 ? widget.merchant.maxDeviceCount.toString() : '100',
+      text: widget.merchant.maxDeviceCount.toString(),
     );
   }
 
@@ -2107,55 +3259,46 @@ class _ChangeDeviceLimitDialogState extends State<_ChangeDeviceLimitDialog> {
   }
 
   void _dismissKeyboardAndPop() {
-    FocusScope.of(context).unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).pop();
   }
 
   Future<void> _submit() async {
-    FocusScope.of(context).unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
 
     final inputVal = int.tryParse(_limitController.text.trim());
     if (inputVal == null || inputVal <= 0) {
-      setState(() {
-        _errorMessage = 'Please enter a valid positive limit.';
-      });
+      setState(() => _errorMessage = 'Please enter a valid positive limit.');
       return;
     }
 
+    final messenger = ScaffoldMessenger.of(widget.parentContext);
+    final cubit = widget.parentContext.read<MerchantCubit>();
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
     });
 
-    final messenger = ScaffoldMessenger.of(widget.parentContext);
-
-    final result = await widget.parentContext.read<MerchantCubit>().changeMaxDeviceLimit(
+    final result = await cubit.changeMaxDeviceLimit(
       merchantId: widget.merchant.id,
       requestedLimit: inputVal,
     );
 
-    if (mounted) {
-      setState(() {
-        _isSubmitting = false;
-      });
-    }
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
 
     if (result.success) {
-      if (mounted) Navigator.of(context).pop();
+      Navigator.of(context).pop();
       messenger.showSnackBar(
         SnackBar(
           content: Text(result.message),
           backgroundColor: const Color(0xFF10B981),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       );
     } else {
-      if (mounted) {
-        setState(() {
-          _errorMessage = result.message;
-        });
-      }
+      setState(() => _errorMessage = result.message);
     }
   }
 
@@ -2163,257 +3306,328 @@ class _ChangeDeviceLimitDialogState extends State<_ChangeDeviceLimitDialog> {
   Widget build(BuildContext context) {
     final merchantGivenIdStr = widget.merchant.merchantGivenId.isNotEmpty
         ? widget.merchant.merchantGivenId
-        : (widget.merchant.id.isNotEmpty ? widget.merchant.id : '234567898765678');
+        : (widget.merchant.id.isNotEmpty ? widget.merchant.id : '-');
 
-    return PopScope(
-      onPopInvokedWithResult: (didPop, result) {
-        FocusScope.of(context).unfocus();
-        FocusManager.instance.primaryFocus?.unfocus();
-      },
-      child: Dialog(
-        backgroundColor: const Color(0xFFF8FAFC),
-        surfaceTintColor: const Color(0xFFF8FAFC),
-        elevation: 12,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 480),
-          padding: const EdgeInsets.all(24),
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header Row with Icon Badge
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF2563EB).withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.speed_rounded,
-                            color: Color(0xFF2563EB),
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              MerchantConstants.changeDeviceLimitTitle,
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.3,
-                                color: Color(0xFF0F172A),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${widget.merchant.name} (ID: $merchantGivenIdStr)',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF2563EB),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
-                      icon: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.close, size: 18, color: Color(0xFF64748B)),
+    return _SheetShell(
+      icon: Icons.speed_rounded,
+      title: MerchantConstants.changeDeviceLimitTitle,
+      subtitle: '${widget.merchant.name} (ID: $merchantGivenIdStr)',
+      disableClose: _isSubmitting,
+      onClose: _dismissKeyboardAndPop,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFDDE0E7)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        MerchantConstants.labelActiveDevicesNow,
+                        style: TextStyle(fontSize: 11, color: Color(0xFF6B7385), fontWeight: FontWeight.w500),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        '${widget.merchant.currentDeviceCount}',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF181B24)),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 18),
-                const Divider(color: Color(0xFFE2E8F0), height: 1),
-                const SizedBox(height: 20),
-
-                // Active Devices & Current Limit Status Cards
-                Row(
-                  children: [
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              MerchantConstants.labelActiveDevicesNow,
-                              style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${widget.merchant.currentDeviceCount}',
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                            ),
-                          ],
-                        ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFDDE0E7)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Current limit:',
+                        style: TextStyle(fontSize: 11, color: Color(0xFF6B7385), fontWeight: FontWeight.w500),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Current limit:',
-                              style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${widget.merchant.maxDeviceCount > 0 ? widget.merchant.maxDeviceCount : 100}',
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                            ),
-                          ],
-                        ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${widget.merchant.maxDeviceCount}',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF181B24)),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 18),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
 
-                // Error Alert Box
-                if (_errorMessage != null) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFFCA5A5)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.error_outline_rounded, size: 16, color: Color(0xFFDC2626)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _errorMessage!,
-                            style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626), fontWeight: FontWeight.w500),
-                          ),
-                        ),
-                      ],
+          if (_errorMessage != null) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFFCA5A5)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.error_outline_rounded, size: 16, color: Color(0xFFDC2626)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _errorMessage!,
+                      style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626), fontWeight: FontWeight.w500),
                     ),
                   ),
-                  const SizedBox(height: 16),
                 ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
 
-                // New Device Limit Input Field
-                TextField(
-                  controller: _limitController,
-                  keyboardType: TextInputType.number,
-                  style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
-                  decoration: InputDecoration(
-                    labelText: MerchantConstants.labelNewDeviceLimit,
-                    labelStyle: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                    prefixIcon: const Icon(Icons.edit_rounded, size: 18, color: Color(0xFF64748B)),
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: _errorMessage != null ? const Color(0xFFEF4444) : const Color(0xFFCBD5E1),
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: _errorMessage != null ? const Color(0xFFEF4444) : const Color(0xFF2563EB),
-                        width: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Action Buttons Row
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    OutlinedButton(
-                      onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF475569),
-                        side: const BorderSide(color: Color(0xFFCBD5E1)),
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: const Text(
-                        MerchantConstants.btnCancel,
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    ElevatedButton(
-                      onPressed: _isSubmitting ? null : _submit,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2563EB),
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: _isSubmitting
-                          ? const CustomDualRingLoader(
-                              size: 20,
-                              onDarkBackground: true,
-                            )
-                          : const Text(
-                              MerchantConstants.btnSaveLimit,
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                            ),
-                    ),
-                  ],
-                ),
-              ],
+          TextField(
+            controller: _limitController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            style: const TextStyle(fontSize: 13, color: Color(0xFF181B24), fontWeight: FontWeight.w500),
+            decoration: _merchantInputDecoration(
+              MerchantConstants.labelNewDeviceLimit,
+              prefixIcon: Icons.edit_rounded,
             ),
           ),
-        ),
+          const SizedBox(height: 18),
+
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              OutlinedButton(
+                onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF3E4453),
+                  side: const BorderSide(color: Color(0xFFC3C8D3)),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Text(
+                  MerchantConstants.btnCancel,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 10),
+              ElevatedButton(
+                onPressed: _isSubmitting ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1090F0),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 11),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: _isSubmitting
+                    ? const CustomDualRingLoader(size: 20, onDarkBackground: true)
+                    : const Text(
+                        MerchantConstants.btnSaveLimit,
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                      ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
 
-// Add Store Dialog (Matching media_1788175279936.png)
+// Update Max RKI Count Bottom Sheet (matching web dialog)
+class _UpdateMaxRkiDialog extends StatefulWidget {
+  final BuildContext parentContext;
+  final MerchantItemModel merchant;
+
+  const _UpdateMaxRkiDialog({
+    required this.parentContext,
+    required this.merchant,
+  });
+
+  @override
+  State<_UpdateMaxRkiDialog> createState() => _UpdateMaxRkiDialogState();
+}
+
+class _UpdateMaxRkiDialogState extends State<_UpdateMaxRkiDialog> {
+  late final TextEditingController _currentController;
+  late final TextEditingController _newController;
+  String? _errorMessage;
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentController = TextEditingController(text: widget.merchant.maxRkiCount.toString());
+    _newController = TextEditingController(text: widget.merchant.maxRkiCount.toString());
+  }
+
+  @override
+  void dispose() {
+    _currentController.dispose();
+    _newController.dispose();
+    super.dispose();
+  }
+
+  void _dismissKeyboardAndPop() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _submit() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final inputVal = int.tryParse(_newController.text.trim());
+    if (inputVal == null || inputVal < 0) {
+      setState(() => _errorMessage = 'Please enter a valid RKI limit.');
+      return;
+    }
+
+    final messenger = ScaffoldMessenger.of(widget.parentContext);
+    final cubit = widget.parentContext.read<MerchantCubit>();
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+
+    final result = await cubit.changeMaxRkiLimit(
+      merchantId: widget.merchant.id,
+      requestedLimit: inputVal,
+    );
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (result.success) {
+      Navigator.of(context).pop();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(result.message),
+          backgroundColor: const Color(0xFF10B981),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+    } else {
+      setState(() => _errorMessage = result.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SheetShell(
+      icon: Icons.vpn_key_outlined,
+      title: MerchantConstants.updateMaxRkiTitle,
+      subtitle: widget.merchant.name,
+      disableClose: _isSubmitting,
+      onClose: _dismissKeyboardAndPop,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_errorMessage != null) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFFCA5A5)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.error_outline_rounded, size: 16, color: Color(0xFFDC2626)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _errorMessage!,
+                      style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626), fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          TextField(
+            controller: _currentController,
+            enabled: false,
+            style: const TextStyle(fontSize: 13, color: Color(0xFF6B7385)),
+            decoration: _merchantInputDecoration(
+              MerchantConstants.labelCurrentMaxRkiCount,
+              prefixIcon: Icons.vpn_key_outlined,
+              disabled: true,
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _newController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            style: const TextStyle(fontSize: 13, color: Color(0xFF181B24), fontWeight: FontWeight.w500),
+            decoration: _merchantInputDecoration(
+              MerchantConstants.labelNewMaxRkiCount,
+              prefixIcon: Icons.edit_rounded,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              OutlinedButton(
+                onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF3E4453),
+                  side: const BorderSide(color: Color(0xFFC3C8D3)),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Text(
+                  MerchantConstants.btnCancel,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 10),
+              ElevatedButton(
+                onPressed: _isSubmitting ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1090F0),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 11),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: _isSubmitting
+                    ? const CustomDualRingLoader(size: 20, onDarkBackground: true)
+                    : const Text(
+                        MerchantConstants.btnSubmit,
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                      ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Add Store Bottom Sheet
 class _AddStoreDialog extends StatefulWidget {
   final BuildContext parentContext;
   final MerchantItemModel merchant;
@@ -2428,6 +3642,7 @@ class _AddStoreDialog extends StatefulWidget {
 }
 
 class _AddStoreDialogState extends State<_AddStoreDialog> {
+  final _formKey = GlobalKey<FormState>();
   final _storeNameController = TextEditingController();
   final _emailController = TextEditingController();
   final _contactNameController = TextEditingController();
@@ -2458,32 +3673,23 @@ class _AddStoreDialogState extends State<_AddStoreDialog> {
   }
 
   void _dismissKeyboardAndPop() {
-    FocusScope.of(context).unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).pop();
   }
 
   Future<void> _submit() async {
-    FocusScope.of(context).unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
+    if (!_formKey.currentState!.validate()) return;
 
-    final storeName = _storeNameController.text.trim();
-    if (storeName.isEmpty) {
-      setState(() {
-        _errorMessage = 'Store Name is required';
-      });
-      return;
-    }
-
+    final messenger = ScaffoldMessenger.of(widget.parentContext);
+    final cubit = widget.parentContext.read<MerchantCubit>();
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
     });
 
-    final messenger = ScaffoldMessenger.of(widget.parentContext);
-
-    final result = await widget.parentContext.read<MerchantCubit>().createNewStore(
-      name: storeName,
+    final result = await cubit.createNewStore(
+      name: _storeNameController.text.trim(),
       contactEmail: _emailController.text.trim(),
       contactPhone: _contactNumberController.text.trim(),
       contactName: _contactNameController.text.trim(),
@@ -2501,328 +3707,388 @@ class _AddStoreDialogState extends State<_AddStoreDialog> {
           : '10',
     );
 
-    if (mounted) {
-      setState(() {
-        _isSubmitting = false;
-      });
-    }
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
 
     if (result.success) {
-      if (mounted) Navigator.of(context).pop();
+      Navigator.of(context).pop();
       messenger.showSnackBar(
         SnackBar(
           content: Text(result.message),
           backgroundColor: const Color(0xFF10B981),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       );
     } else {
-      if (mounted) {
-        setState(() {
-          _errorMessage = result.message;
-        });
-      }
+      setState(() => _errorMessage = result.message);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      onPopInvokedWithResult: (didPop, result) {
-        FocusScope.of(context).unfocus();
-        FocusManager.instance.primaryFocus?.unfocus();
-      },
-      child: Dialog(
-        backgroundColor: const Color(0xFFF8FAFC),
-        surfaceTintColor: const Color(0xFFF8FAFC),
-        elevation: 12,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 540),
-          padding: const EdgeInsets.all(24),
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+    return _SheetShell(
+      icon: Icons.storefront_rounded,
+      title: 'Add Store',
+      subtitle: 'Enter store details under ${widget.merchant.name}',
+      disableClose: _isSubmitting,
+      onClose: _dismissKeyboardAndPop,
+      child: Form(
+        key: _formKey,
+        autovalidateMode: AutovalidateMode.disabled,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_errorMessage != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFCA5A5)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.error_outline_rounded, size: 16, color: Color(0xFFDC2626)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _errorMessage!,
+                        style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626), fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
+
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header with Close Button (Matching media_1788175279936.png & User Management)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF2563EB).withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.storefront_rounded,
-                            color: Color(0xFF2563EB),
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Add Store',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.3,
-                                color: Color(0xFF0F172A),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Enter store details under ${widget.merchant.name}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF64748B),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                Expanded(
+                  child: TextFormField(
+                    controller: _storeNameController,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      'Store Name *',
+                      prefixIcon: Icons.storefront_outlined,
                     ),
-                    IconButton(
-                      onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
-                      icon: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.close, size: 18, color: Color(0xFF64748B)),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                const Divider(color: Color(0xFFE2E8F0), height: 1),
-                const SizedBox(height: 20),
-
-                // Error Alert Banner
-                if (_errorMessage != null) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFFCA5A5)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.error_outline_rounded, size: 16, color: Color(0xFFDC2626)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _errorMessage!,
-                            style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626), fontWeight: FontWeight.w500),
-                          ),
-                        ),
-                      ],
-                    ),
+                    validator: (val) =>
+                        (val == null || val.trim().isEmpty) ? 'Store Name is required' : null,
                   ),
-                  const SizedBox(height: 16),
-                ],
-
-                // Form Fields (Matching media_1788175279936.png)
-                // Row 1: Store Name * | Email
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildInputField(
-                        controller: _storeNameController,
-                        label: 'Store Name *',
-                        prefixIcon: Icons.storefront_outlined,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildInputField(
-                        controller: _emailController,
-                        label: 'Email',
-                        prefixIcon: Icons.email_outlined,
-                        keyboardType: TextInputType.emailAddress,
-                      ),
-                    ),
-                  ],
                 ),
-                const SizedBox(height: 14),
-
-                // Row 2: Contact Name | Contact Number
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildInputField(
-                        controller: _contactNameController,
-                        label: 'Contact Name',
-                        prefixIcon: Icons.person_outline_rounded,
-                      ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      'Email',
+                      prefixIcon: Icons.email_outlined,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildInputField(
-                        controller: _contactNumberController,
-                        label: 'Contact Number',
-                        prefixIcon: Icons.phone_outlined,
-                        keyboardType: TextInputType.phone,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-
-                // Row 3: Area | Pin Code
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildInputField(
-                        controller: _areaController,
-                        label: 'Area',
-                        prefixIcon: Icons.location_on_outlined,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildInputField(
-                        controller: _pinCodeController,
-                        label: 'Pin Code',
-                        prefixIcon: Icons.pin_drop_outlined,
-                        keyboardType: TextInputType.number,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-
-                // Row 4: State | Locality
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildInputField(
-                        controller: _stateController,
-                        label: 'State',
-                        prefixIcon: Icons.map_outlined,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildInputField(
-                        controller: _localityController,
-                        label: 'Locality',
-                        prefixIcon: Icons.near_me_outlined,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-
-                // Row 5: Heart Beat Interval (Full width)
-                _buildInputField(
-                  controller: _heartBeatIntervalController,
-                  label: 'Heart Beat Interval',
-                  prefixIcon: Icons.timer_outlined,
-                  keyboardType: TextInputType.number,
-                ),
-                const SizedBox(height: 14),
-
-                // Row 6: Max Device Count (Full width)
-                _buildInputField(
-                  controller: _maxDeviceCountController,
-                  label: 'Max Device Count',
-                  prefixIcon: Icons.devices_outlined,
-                  keyboardType: TextInputType.number,
-                ),
-                const SizedBox(height: 24),
-
-                // Action Buttons Row (Cancel & Submit)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    OutlinedButton(
-                      onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF475569),
-                        side: const BorderSide(color: Color(0xFFCBD5E1)),
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: const Text(
-                        'Cancel',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    ElevatedButton(
-                      onPressed: _isSubmitting ? null : _submit,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2563EB),
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: _isSubmitting
-                          ? const CustomDualRingLoader(
-                              size: 20,
-                              onDarkBackground: true,
-                            )
-                          : const Text(
-                              'Submit',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                            ),
-                    ),
-                  ],
+                    validator: (val) {
+                      final trimmed = val?.trim() ?? '';
+                      if (trimmed.isNotEmpty &&
+                          !RegExp(r'^[\w\-.]+@([\w-]+\.)+[\w-]{2,}$').hasMatch(trimmed)) {
+                        return 'Enter valid email';
+                      }
+                      return null;
+                    },
+                  ),
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 14),
+
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _contactNameController,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      'Contact Name',
+                      prefixIcon: Icons.person_outline_rounded,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _contactNumberController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(10),
+                    ],
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      'Contact Number',
+                      prefixIcon: Icons.phone_outlined,
+                    ),
+                    validator: (val) {
+                      final trimmed = val?.trim() ?? '';
+                      if (trimmed.isNotEmpty && trimmed.length != 10) {
+                        return 'Enter 10-digit number';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _areaController,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      'Area',
+                      prefixIcon: Icons.location_on_outlined,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _pinCodeController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(6),
+                    ],
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      'Pin Code',
+                      prefixIcon: Icons.pin_drop_outlined,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _stateController,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      'State',
+                      prefixIcon: Icons.map_outlined,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _localityController,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      'Locality',
+                      prefixIcon: Icons.near_me_outlined,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _heartBeatIntervalController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      'Heart Beat Interval',
+                      prefixIcon: Icons.timer_outlined,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _maxDeviceCountController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF181B24)),
+                    decoration: _merchantInputDecoration(
+                      'Max Device Count',
+                      prefixIcon: Icons.devices_outlined,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                OutlinedButton(
+                  onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF3E4453),
+                    side: const BorderSide(color: Color(0xFFC3C8D3)),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text(
+                    MerchantConstants.btnCancel,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  onPressed: _isSubmitting ? null : _submit,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1090F0),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 11),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: _isSubmitting
+                      ? const CustomDualRingLoader(size: 20, onDarkBackground: true)
+                      : const Text(
+                          MerchantConstants.btnSubmit,
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
+  }
+}
+
+/// Horizontally swipeable PageView that automatically adapts its height
+/// to the currently active page so it fits smoothly inside a vertical ScrollView.
+class _AutoHeightPageView extends StatefulWidget {
+  final PageController controller;
+  final int currentIndex;
+  final List<Widget> children;
+  final ValueChanged<int> onPageChanged;
+
+  const _AutoHeightPageView({
+    required this.controller,
+    required this.currentIndex,
+    required this.children,
+    required this.onPageChanged,
+  });
+
+  @override
+  State<_AutoHeightPageView> createState() => _AutoHeightPageViewState();
+}
+
+class _AutoHeightPageViewState extends State<_AutoHeightPageView> {
+  final Map<int, double> _heights = {};
+
+  double get _activeHeight {
+    final safeIndex = widget.currentIndex.clamp(0, widget.children.length - 1);
+    return _heights[safeIndex] ?? _heights.values.firstOrNull ?? 260;
   }
 
-  Widget _buildInputField({
-    required TextEditingController controller,
-    required String label,
-    IconData? prefixIcon,
-    TextInputType keyboardType = TextInputType.text,
-  }) {
-    return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A), fontWeight: FontWeight.w500),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-        prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 18, color: const Color(0xFF64748B)) : null,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+  void _updateHeight(int index, double height) {
+    if (height <= 0) return;
+    final prev = _heights[index];
+    if (prev == null || (prev - height).abs() > 1.0) {
+      if (!mounted) return;
+      setState(() => _heights[index] = height);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        height: _activeHeight,
+        child: PageView.builder(
+          controller: widget.controller,
+          physics: const BouncingScrollPhysics(),
+          itemCount: widget.children.length,
+          onPageChanged: widget.onPageChanged,
+          itemBuilder: (context, index) {
+            return OverflowBox(
+              minHeight: 0,
+              maxHeight: double.infinity,
+              alignment: Alignment.topCenter,
+              child: _SizeReportingWidget(
+                onSizeChanged: (size) => _updateHeight(index, size.height),
+                child: widget.children[index],
+              ),
+            );
+          },
         ),
       ),
     );
   }
+}
+
+class _SizeReportingWidget extends StatefulWidget {
+  final Widget child;
+  final ValueChanged<Size> onSizeChanged;
+
+  const _SizeReportingWidget({
+    required this.child,
+    required this.onSizeChanged,
+  });
+
+  @override
+  State<_SizeReportingWidget> createState() => _SizeReportingWidgetState();
+}
+
+class _SizeReportingWidgetState extends State<_SizeReportingWidget> {
+  Size? _lastSize;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleMeasure();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SizeReportingWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _scheduleMeasure();
+  }
+
+  void _scheduleMeasure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final renderObject = context.findRenderObject();
+      if (renderObject is RenderBox && renderObject.hasSize) {
+        final newSize = renderObject.size;
+        if (_lastSize != newSize) {
+          _lastSize = newSize;
+          widget.onSizeChanged(newSize);
+        }
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

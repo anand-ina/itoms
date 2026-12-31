@@ -10,16 +10,25 @@ class AcquirersCubit extends Cubit<AcquirersState> {
   AcquirersCubit({required this.repository}) : super(AcquirersInitial());
 
   Future<void> fetchAcquirers() async {
+    final prev = state is AcquirersLoaded ? state as AcquirersLoaded : null;
     emit(AcquirersLoading());
     try {
       final response = await repository.fetchAllAcquirers();
       final allList = response.acquirers;
+      final searchQuery = prev?.searchQuery ?? '';
+      final filteredList = _getFilteredList(allList, searchQuery);
 
-      final initialDisplayed = allList.take(_pageSize).toList();
+      final initialDisplayed = filteredList.take(_pageSize).toList();
       emit(AcquirersLoaded(
         allAcquirers: allList,
         displayedAcquirers: initialDisplayed,
-        hasReachedMax: initialDisplayed.length >= allList.length,
+        searchQuery: searchQuery,
+        hasReachedMax: initialDisplayed.length >= filteredList.length,
+        showAcquirerName: prev?.showAcquirerName ?? true,
+        showAcquirerConnection: prev?.showAcquirerConnection ?? true,
+        showCreatedDate: prev?.showCreatedDate ?? true,
+        showEdit: prev?.showEdit ?? true,
+        showDelete: prev?.showDelete ?? true,
       ));
     } catch (e) {
       emit(AcquirersError(e.toString().replaceAll('Exception: ', '')));
@@ -103,5 +112,25 @@ class AcquirersCubit extends Cubit<AcquirersState> {
       await fetchAcquirers();
     }
     return success;
+  }
+
+  void toggleColumnVisibility({
+    bool? showAcquirerName,
+    bool? showAcquirerConnection,
+    bool? showCreatedDate,
+    bool? showEdit,
+    bool? showDelete,
+  }) {
+    if (state is! AcquirersLoaded) return;
+    final currentState = state as AcquirersLoaded;
+    emit(
+      currentState.copyWith(
+        showAcquirerName: showAcquirerName ?? currentState.showAcquirerName,
+        showAcquirerConnection: showAcquirerConnection ?? currentState.showAcquirerConnection,
+        showCreatedDate: showCreatedDate ?? currentState.showCreatedDate,
+        showEdit: showEdit ?? currentState.showEdit,
+        showDelete: showDelete ?? currentState.showDelete,
+      ),
+    );
   }
 }

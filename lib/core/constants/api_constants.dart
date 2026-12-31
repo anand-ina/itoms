@@ -75,6 +75,12 @@ class ApiConstants {
       '$demoGtmsBaseUrl/api/ina/tms/merchant/get';
   static const String addMerchantUrl =
       '$demoGtmsBaseUrl/api/ina/tms/merchant/add';
+  static const String updateMerchantUrl =
+      '$demoGtmsBaseUrl/api/ina/tms/merchant/update';
+  static const String deleteMerchantUrl =
+      '$demoGtmsBaseUrl/api/ina/tms/merchant/delete';
+  static const String createMaxRkiCountRequestUrl =
+      '$demoGtmsBaseUrl/api/ina/tms/makerChecker/maxRkiCountRequest/create';
   static const String getAllMerchantAssociatedStoresUrl =
       '$demoGtmsBaseUrl/api/ina/tms/store/getAllMerchantAssociatedStores';
   static const String addStoreUrl = '$demoGtmsBaseUrl/api/ina/tms/store/add';

@@ -12,6 +12,9 @@ class MerchantItemModel {
   final String merchantGivenId;
   final int maxDeviceCount;
   final int currentDeviceCount;
+  final int maxRkiCount;
+  final int currentRkiCount;
+  final bool isOtpRequired;
   final String? userId;
 
   MerchantItemModel({
@@ -28,10 +31,18 @@ class MerchantItemModel {
     this.merchantGivenId = '',
     this.maxDeviceCount = 0,
     this.currentDeviceCount = 0,
+    this.maxRkiCount = 0,
+    this.currentRkiCount = 0,
+    this.isOtpRequired = false,
     this.userId,
   });
 
   factory MerchantItemModel.fromJson(Map<String, dynamic> json) {
+    final rawOtp = json['isOtpRequired'];
+    final parsedOtp = rawOtp is bool
+        ? rawOtp
+        : rawOtp?.toString().trim().toLowerCase() == 'true';
+
     return MerchantItemModel(
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
@@ -46,6 +57,9 @@ class MerchantItemModel {
       merchantGivenId: json['merchantGivenId'] as String? ?? '',
       maxDeviceCount: (json['maxDeviceCount'] as num?)?.toInt() ?? 0,
       currentDeviceCount: (json['currentDeviceCount'] as num?)?.toInt() ?? 0,
+      maxRkiCount: (json['maxRkiCount'] as num?)?.toInt() ?? 0,
+      currentRkiCount: (json['currentRkiCount'] as num?)?.toInt() ?? 0,
+      isOtpRequired: parsedOtp,
       userId: json['userId'] as String?,
     );
   }

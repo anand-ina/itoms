@@ -170,13 +170,57 @@ class MerchantRepository implements IMerchantRepository {
   }
 
   @override
-  Future<bool> addMerchant({
+  Future<({bool success, String message})> createMaxRkiCountRequest({
+    required String merchantId,
+    required int requestedRkiMaxCount,
+  }) async {
+    try {
+      final body = {
+        'apiInContext': {
+          'inputRefId': 'WEB',
+          'timeStamp': DateTime.now().toUtc().toIso8601String(),
+        },
+        'moduleId': merchantId,
+        'moduleType': 'MERCHANT',
+        'requestedRkiMaxCount': requestedRkiMaxCount,
+      };
+
+      final response = await apiClient.post(
+        ApiConstants.createMaxRkiCountRequestUrl,
+        data: body,
+      );
+
+      if (response.statusCode == 200 && response.data != null) {
+        final apiOutContext = response.data['apiOutContext'];
+        if (apiOutContext is Map<String, dynamic>) {
+          final code = apiOutContext['code']?.toString() ?? '';
+          final message = apiOutContext['message']?.toString() ?? '';
+          if (code == '0000') {
+            return (
+              success: true,
+              message: message.isNotEmpty ? message : 'Max RKI Count Request Created Successfully',
+            );
+          } else {
+            return (success: false, message: message.isNotEmpty ? message : 'Request failed');
+          }
+        }
+      }
+      return (success: false, message: 'Failed to update Max RKI Count');
+    } catch (e) {
+      return (success: false, message: e.toString().replaceAll('AppException:', '').replaceAll('Exception:', '').trim());
+    }
+  }
+
+  @override
+  Future<({bool success, String message})> addMerchant({
     required String name,
     required String email,
     required String phone,
     required String merchantGivenId,
     required String contactName,
+    required String isOtpRequired,
     required String maxDeviceCount,
+    required String maxRkiCount,
   }) async {
     try {
       final body = _buildApiInContext();
@@ -186,7 +230,9 @@ class MerchantRepository implements IMerchantRepository {
         'phone': phone,
         'merchantGivenId': merchantGivenId,
         'contactName': contactName,
+        'isOtpRequired': isOtpRequired,
         'maxDeviceCount': maxDeviceCount,
+        'maxRkiCount': maxRkiCount,
       };
       body['eventType'] = 'MERCHANT';
       body['eventSubType'] = 'CREATE';
@@ -198,13 +244,109 @@ class MerchantRepository implements IMerchantRepository {
 
       if (response.statusCode == 200 && response.data != null) {
         final apiOutContext = response.data['apiOutContext'];
-        if (apiOutContext is Map<String, dynamic> && apiOutContext['code'] == '0000') {
-          return true;
+        if (apiOutContext is Map<String, dynamic>) {
+          final code = apiOutContext['code']?.toString() ?? '';
+          final message = apiOutContext['message']?.toString() ?? '';
+          if (code == '0000') {
+            return (
+              success: true,
+              message: message.isNotEmpty ? message : 'Merchant Created Successfully',
+            );
+          }
+          return (
+            success: false,
+            message: message.isNotEmpty ? message : 'Failed to create merchant',
+          );
         }
       }
-      return false;
-    } catch (_) {
-      return false;
+      return (success: false, message: 'Failed to create merchant');
+    } catch (e) {
+      return (
+        success: false,
+        message: e.toString().replaceAll('AppException:', '').replaceAll('Exception:', '').trim(),
+      );
+    }
+  }
+
+  @override
+  Future<({bool success, String message})> updateMerchant({
+    required String id,
+    required String phone,
+    required String contactName,
+    required String isOtpRequired,
+  }) async {
+    try {
+      final body = _buildApiInContext();
+      body['gtmsCommonRequest'] = {'id': id};
+      body['phone'] = phone;
+      body['contactName'] = contactName;
+      body['isOtpRequired'] = isOtpRequired;
+
+      final response = await apiClient.post(
+        ApiConstants.updateMerchantUrl,
+        data: body,
+      );
+
+      if (response.statusCode == 200 && response.data != null) {
+        final apiOutContext = response.data['apiOutContext'];
+        if (apiOutContext is Map<String, dynamic>) {
+          final code = apiOutContext['code']?.toString() ?? '';
+          final message = apiOutContext['message']?.toString() ?? '';
+          if (code == '0000') {
+            return (
+              success: true,
+              message: message.isNotEmpty ? message : 'Merchant updated successfully',
+            );
+          }
+          return (
+            success: false,
+            message: message.isNotEmpty ? message : 'Failed to update merchant',
+          );
+        }
+      }
+      return (success: false, message: 'Failed to update merchant');
+    } catch (e) {
+      return (
+        success: false,
+        message: e.toString().replaceAll('AppException:', '').replaceAll('Exception:', '').trim(),
+      );
+    }
+  }
+
+  @override
+  Future<({bool success, String message})> deleteMerchant(String id) async {
+    try {
+      final body = _buildApiInContext();
+      body['gtmsCommonRequest'] = {'id': id};
+
+      final response = await apiClient.post(
+        ApiConstants.deleteMerchantUrl,
+        data: body,
+      );
+
+      if (response.statusCode == 200 && response.data != null) {
+        final apiOutContext = response.data['apiOutContext'];
+        if (apiOutContext is Map<String, dynamic>) {
+          final code = apiOutContext['code']?.toString() ?? '';
+          final message = apiOutContext['message']?.toString() ?? '';
+          if (code == '0000') {
+            return (
+              success: true,
+              message: message.isNotEmpty ? message : 'Merchant deleted successfully',
+            );
+          }
+          return (
+            success: false,
+            message: message.isNotEmpty ? message : 'Failed to delete merchant',
+          );
+        }
+      }
+      return (success: false, message: 'Failed to delete merchant');
+    } catch (e) {
+      return (
+        success: false,
+        message: e.toString().replaceAll('AppException:', '').replaceAll('Exception:', '').trim(),
+      );
     }
   }
 

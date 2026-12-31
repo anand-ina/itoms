@@ -87,7 +87,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
               ),
             ),
 
-            const Divider(color: Color(0xFFE2E8F0), height: 1),
+            const Divider(color: AppTheme.dividerColor, height: 1),
 
             // Navigation List
             Expanded(
@@ -281,8 +281,8 @@ class _CustomDrawerState extends State<CustomDrawer> {
     final isSelected = widget.currentRoute == route;
 
     return Material(
-      color: isSelected ? const Color(0xFFEFF6FF) : Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
+      color: isSelected ? AppTheme.primaryBlueTint : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () {
@@ -290,13 +290,13 @@ class _CustomDrawerState extends State<CustomDrawer> {
             Navigator.of(context).pushReplacementNamed(route);
           }
         },
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             border: isSelected
-                ? Border.all(color: const Color(0xFFBFDBFE), width: 1)
+                ? Border.all(color: AppTheme.primaryBlueLight, width: 1)
                 : null,
           ),
           child: Row(
@@ -305,14 +305,14 @@ class _CustomDrawerState extends State<CustomDrawer> {
                 padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? const Color(0xFF2563EB)
-                      : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(9),
+                      ? AppTheme.primaryBlue
+                      : AppTheme.backgroundColor,
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
                   icon,
                   size: 18,
-                  color: isSelected ? Colors.white : const Color(0xFF64748B),
+                  color: isSelected ? Colors.white : AppTheme.textNavParent,
                 ),
               ),
               const SizedBox(width: 12),
@@ -321,8 +321,9 @@ class _CustomDrawerState extends State<CustomDrawer> {
                   title,
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected ? AppTheme.primaryBlue : const Color(0xFF334155),
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                    height: 1.4,
+                    color: isSelected ? AppTheme.primaryBlue : AppTheme.textNavParent,
                   ),
                 ),
               ),
@@ -355,12 +356,12 @@ class _CustomDrawerState extends State<CustomDrawer> {
       children: [
         Material(
           color: isActive && !isExpanded
-              ? const Color(0xFFEFF6FF).withValues(alpha: 0.6)
+              ? AppTheme.primaryBlueTint
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           child: InkWell(
             onTap: onToggle,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(
@@ -369,14 +370,14 @@ class _CustomDrawerState extends State<CustomDrawer> {
                     padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
                       color: isActive
-                          ? const Color(0xFF2563EB).withValues(alpha: 0.12)
-                          : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(9),
+                          ? AppTheme.primaryBlueTint
+                          : AppTheme.backgroundColor,
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: Icon(
                       icon,
                       size: 18,
-                      color: isActive ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+                      color: isActive ? AppTheme.primaryBlue : AppTheme.textNavParent,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -385,8 +386,9 @@ class _CustomDrawerState extends State<CustomDrawer> {
                       title,
                       style: TextStyle(
                         fontSize: 13,
-                        fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
-                        color: isActive ? const Color(0xFF2563EB) : const Color(0xFF334155),
+                        fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+                        height: 1.4,
+                        color: isActive ? AppTheme.primaryBlue : AppTheme.textNavParent,
                       ),
                     ),
                   ),
@@ -396,7 +398,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
                     child: Icon(
                       Icons.chevron_right_rounded,
                       size: 18,
-                      color: isActive ? const Color(0xFF2563EB) : const Color(0xFF94A3B8),
+                      color: isActive ? AppTheme.primaryBlue : AppTheme.textPlaceholder,
                     ),
                   ),
                 ],
@@ -425,8 +427,8 @@ class _CustomDrawerState extends State<CustomDrawer> {
     return Container(
       margin: const EdgeInsets.only(top: 3, bottom: 3),
       child: Material(
-        color: isSelected ? const Color(0xFFEFF6FF) : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
+        color: isSelected ? AppTheme.primaryBlueTint : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () {
@@ -434,22 +436,21 @@ class _CustomDrawerState extends State<CustomDrawer> {
               Navigator.of(context).pushReplacementNamed(route);
             }
           },
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(8),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(8),
               border: isSelected
-                  ? Border.all(color: const Color(0xFFBFDBFE), width: 1)
+                  ? Border.all(color: AppTheme.primaryBlueLight, width: 1)
                   : null,
             ),
             child: Row(
               children: [
-                // Icon BEFORE each tab text name
                 Icon(
                   icon,
                   size: 17,
-                  color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+                  color: isSelected ? AppTheme.primaryBlue : AppTheme.textSecondary,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -457,8 +458,9 @@ class _CustomDrawerState extends State<CustomDrawer> {
                     title,
                     style: TextStyle(
                       fontSize: 12.5,
-                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                      color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF475569),
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                      height: 1.4,
+                      color: isSelected ? AppTheme.primaryBlue : AppTheme.textSecondary,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -468,7 +470,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
                     width: 5,
                     height: 5,
                     decoration: const BoxDecoration(
-                      color: Color(0xFF2563EB),
+                      color: AppTheme.primaryBlue,
                       shape: BoxShape.circle,
                     ),
                   ),

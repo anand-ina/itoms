@@ -18,14 +18,27 @@ abstract class IMerchantRepository {
     required String merchantId,
     required int requestedDeviceMaxCount,
   });
-  Future<bool> addMerchant({
+  Future<({bool success, String message})> createMaxRkiCountRequest({
+    required String merchantId,
+    required int requestedRkiMaxCount,
+  });
+  Future<({bool success, String message})> addMerchant({
     required String name,
     required String email,
     required String phone,
     required String merchantGivenId,
     required String contactName,
+    required String isOtpRequired,
     required String maxDeviceCount,
+    required String maxRkiCount,
   });
+  Future<({bool success, String message})> updateMerchant({
+    required String id,
+    required String phone,
+    required String contactName,
+    required String isOtpRequired,
+  });
+  Future<({bool success, String message})> deleteMerchant(String id);
   Future<({bool success, String message})> addStore({
     required String name,
     required String contactEmail,

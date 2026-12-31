@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../app/routes/app_routes.dart';
+import '../../../../app/theme/app_theme.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/widgets/custom_loader.dart';
 import '../../../../shared_widgets/main_layout.dart';
@@ -57,11 +58,17 @@ class _RoleManagementViewState extends State<_RoleManagementView> {
   }
 
   void _showAddRoleDialog(BuildContext parentContext) {
-    showDialog(
+    showModalBottomSheet<void>(
       context: parentContext,
-      builder: (dialogContext) {
-        return _AddNewRoleDialogContent(parentContext: parentContext);
-      },
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 340),
+        reverseDuration: Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      ),
+      builder: (_) => _AddNewRoleDialogContent(parentContext: parentContext),
     );
   }
 
@@ -97,11 +104,11 @@ class _RoleManagementViewState extends State<_RoleManagementView> {
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF1E293B),
+                            color: Color(0xFF2A2F3B),
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.close, color: Color(0xFF64748B)),
+                          icon: const Icon(Icons.close, color: Color(0xFF6B7385)),
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ],
@@ -110,7 +117,7 @@ class _RoleManagementViewState extends State<_RoleManagementView> {
                     CheckboxListTile(
                       title: const Text(RoleManagementConstants.roleNameHeader, style: TextStyle(fontSize: 14)),
                       value: currentState.showRoleName,
-                      activeColor: const Color(0xFF2563EB),
+                      activeColor: const Color(0xFF1090F0),
                       onChanged: (val) {
                         cubit.toggleColumnVisibility(showRoleName: val);
                         setModalState(() {});
@@ -119,7 +126,7 @@ class _RoleManagementViewState extends State<_RoleManagementView> {
                     CheckboxListTile(
                       title: const Text(RoleManagementConstants.roleDescriptionHeader, style: TextStyle(fontSize: 14)),
                       value: currentState.showRoleDescription,
-                      activeColor: const Color(0xFF2563EB),
+                      activeColor: const Color(0xFF1090F0),
                       onChanged: (val) {
                         cubit.toggleColumnVisibility(showRoleDescription: val);
                         setModalState(() {});
@@ -144,26 +151,26 @@ class _RoleManagementViewState extends State<_RoleManagementView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header & Breadcrumbs
-          Row(
-            children: const [
+          // Header & Breadcrumbs (matching web)
+          const Row(
+            children: [
               Text(
                 'Administration',
                 style: TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFF94A3B8),
+                  fontSize: 12.5,
+                  color: AppTheme.primaryBlueDark,
                   fontWeight: FontWeight.w500,
                 ),
               ),
-              SizedBox(width: 6),
-              Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFF94A3B8)),
-              SizedBox(width: 6),
+              SizedBox(width: 4),
+              Icon(Icons.chevron_right_rounded, size: 16, color: AppTheme.chevronColor),
+              SizedBox(width: 4),
               Text(
                 'Roles Management',
                 style: TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFF64748B),
-                  fontWeight: FontWeight.w600,
+                  fontSize: 12.5,
+                  color: AppTheme.textSecondary,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
@@ -173,27 +180,30 @@ class _RoleManagementViewState extends State<_RoleManagementView> {
           // Action Title Row
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: const [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    RoleManagementConstants.pageTitle,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.3,
-                      color: Color(0xFF0F172A),
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      RoleManagementConstants.pageTitle,
+                      style: AppTheme.headingStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.textHeading,
+                      ),
                     ),
-                  ),
-                  Text(
-                    'Manage system roles and \naccess privileges',
-                    style: TextStyle(
-                      fontSize: 9,
-                      color: Color(0xFF64748B),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Manage system roles and access privileges',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: AppTheme.textSecondary,
+                        fontWeight: FontWeight.w400,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
@@ -207,10 +217,10 @@ class _RoleManagementViewState extends State<_RoleManagementView> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: const Color(0xFFDDE0E7)),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+                      color: const Color(0xFF181B24).withValues(alpha: 0.03),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -219,7 +229,7 @@ class _RoleManagementViewState extends State<_RoleManagementView> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Row(
                   children: [
-                    const Icon(Icons.search_rounded, size: 20, color: Color(0xFF64748B)),
+                    const Icon(Icons.search_rounded, size: 20, color: Color(0xFF6B7385)),
                     const SizedBox(width: 10),
                     Expanded(
                       child: TextField(
@@ -229,18 +239,18 @@ class _RoleManagementViewState extends State<_RoleManagementView> {
                         },
                         decoration: const InputDecoration(
                           hintText: RoleManagementConstants.searchHint,
-                          hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                          hintStyle: TextStyle(color: Color(0xFF9199A9), fontSize: 13),
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
                           focusedBorder: InputBorder.none,
                           isDense: true,
                           contentPadding: EdgeInsets.zero,
                         ),
-                        style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+                        style: const TextStyle(fontSize: 13, color: Color(0xFF2A2F3B)),
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.tune_rounded, size: 20, color: Color(0xFF2563EB)),
+                      icon: const Icon(Icons.tune_rounded, size: 20, color: Color(0xFF1090F0)),
                       onPressed: () {
                         if (state is RoleManagementLoaded) {
                           _showVisibleColumnsDialog(context, state);
@@ -269,10 +279,10 @@ class _RoleManagementViewState extends State<_RoleManagementView> {
                 ),
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2563EB),
+                backgroundColor: const Color(0xFF1090F0),
                 foregroundColor: Colors.white,
                 elevation: 3,
-                shadowColor: const Color(0xFF2563EB).withValues(alpha: 0.35),
+                shadowColor: const Color(0xFF1090F0).withValues(alpha: 0.35),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -316,11 +326,11 @@ class _RoleManagementViewState extends State<_RoleManagementView> {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: const Color(0xFFDDE0E7)),
                     ),
                     child: const Text(
                       'No client roles found.',
-                      style: TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 14, color: Color(0xFF6B7385)),
                     ),
                   );
                 }
@@ -389,7 +399,6 @@ class _AddNewRoleDialogContentState extends State<_AddNewRoleDialogContent> {
   }
 
   void _dismissKeyboardAndPop() {
-    FocusScope.of(context).unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).pop();
   }
@@ -398,23 +407,24 @@ class _AddNewRoleDialogContentState extends State<_AddNewRoleDialogContent> {
     return InputDecoration(
       labelText: label,
       hintText: hintText,
-      prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 18, color: const Color(0xFF64748B)) : null,
-      labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12, fontWeight: FontWeight.w500),
-      hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+      isDense: true,
+      prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 18, color: const Color(0xFF6B7385)) : null,
+      labelStyle: const TextStyle(color: AppTheme.textBody, fontSize: 13, fontWeight: FontWeight.w600),
+      hintStyle: const TextStyle(color: AppTheme.textPlaceholder, fontSize: 12.5, fontWeight: FontWeight.w400),
       filled: true,
       fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE2E8F0), width: 1),
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: AppTheme.borderColor, width: 1),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE2E8F0), width: 1),
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: AppTheme.borderColor, width: 1),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: AppTheme.primaryBlueFocus, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -429,241 +439,267 @@ class _AddNewRoleDialogContentState extends State<_AddNewRoleDialogContent> {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.88;
+
     return PopScope(
       onPopInvokedWithResult: (didPop, result) {
-        FocusScope.of(context).unfocus();
         FocusManager.instance.primaryFocus?.unfocus();
       },
-      child: Dialog(
-        backgroundColor: const Color(0xFFF8FAFC),
-        surfaceTintColor: const Color(0xFFF8FAFC),
-        elevation: 12,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 520),
-          padding: const EdgeInsets.all(24),
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Form(
-              key: _formKey,
-              autovalidateMode: AutovalidateMode.disabled,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Header with Icon Badge
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0.96, end: 1.0),
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          builder: (context, scale, sheetChild) {
+            return Transform.scale(
+              scale: scale,
+              alignment: Alignment.bottomCenter,
+              child: sheetChild,
+            );
+          },
+          child: Container(
+            constraints: BoxConstraints(maxWidth: 560, maxHeight: maxSheetHeight),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF6F7F9),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+                physics: const BouncingScrollPhysics(),
+                child: Form(
+                  key: _formKey,
+                  autovalidateMode: AutovalidateMode.disabled,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFC3C8D3),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+
+                      // Header with Icon Badge
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF2563EB).withValues(alpha: 0.1),
+                              color: const Color(0xFF1090F0).withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: const Icon(
                               Icons.admin_panel_settings_rounded,
-                              color: Color(0xFF2563EB),
-                              size: 22,
+                              color: Color(0xFF1090F0),
+                              size: 20,
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
-                              Text(
-                                'Add New Role',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.3,
-                                  color: Color(0xFF0F172A),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Add New Role',
+                                  style: AppTheme.modalTitleStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.textHeading,
+                                  ),
                                 ),
-                              ),
-                              SizedBox(height: 2),
-                              Text(
-                                'Create a new role with specific access privileges',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF64748B),
+                                const SizedBox(height: 2),
+                                const Text(
+                                  'Create a new role with specific access privileges',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.textSecondary,
+                                    height: 1.4,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
+                            icon: const Icon(Icons.close, size: 20, color: Color(0xFF6B7385)),
                           ),
                         ],
                       ),
-                      IconButton(
-                        onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
-                        icon: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.close, size: 18, color: Color(0xFF64748B)),
+                      const Divider(color: Color(0xFFDDE0E7), height: 22),
+
+                      // Role Name Input
+                      TextFormField(
+                        controller: _roleNameCtrl,
+                        textCapitalization: TextCapitalization.words,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        decoration: _dialogInputDecoration(
+                          RoleManagementConstants.roleNameHeader,
+                          prefixIcon: Icons.shield_outlined,
+                          hintText: RoleManagementConstants.hintRoleName,
                         ),
+                        validator: (val) {
+                          if (val == null || val.trim().isEmpty) {
+                            return 'Role name is required';
+                          }
+                          final trimVal = val.trim();
+                          if (trimVal.length < 3) {
+                            return 'Role name must be at least 3 characters';
+                          }
+                          if (RegExp(r'^[0-9]+$').hasMatch(trimVal)) {
+                            return 'Numbers only not allowed';
+                          }
+                          return null;
+                        },
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  const Divider(color: Color(0xFFE2E8F0), height: 1),
-                  const SizedBox(height: 20),
+                      const SizedBox(height: 14),
 
-                  // Role Name Input
-                  TextFormField(
-                    controller: _roleNameCtrl,
-                    textCapitalization: TextCapitalization.words,
-                    autovalidateMode: AutovalidateMode.onUserInteraction,
-                    decoration: _dialogInputDecoration(
-                      RoleManagementConstants.roleNameHeader,
-                      prefixIcon: Icons.shield_outlined,
-                      hintText: RoleManagementConstants.hintRoleName,
-                    ),
-                    validator: (val) {
-                      if (val == null || val.trim().isEmpty) {
-                        return 'Role name is required';
-                      }
-                      final trimVal = val.trim();
-                      if (trimVal.length < 3) {
-                        return 'Role name must be at least 3 characters';
-                      }
-                      if (RegExp(r'^[0-9]+$').hasMatch(trimVal)) {
-                        return 'Numbers only not allowed';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Role Description Input
-                  TextFormField(
-                    controller: _roleDescCtrl,
-                    maxLines: 3,
-                    autovalidateMode: AutovalidateMode.onUserInteraction,
-                    decoration: _dialogInputDecoration(
-                      RoleManagementConstants.roleDescriptionHeader,
-                      prefixIcon: Icons.description_outlined,
-                      hintText: RoleManagementConstants.hintRoleDescription,
-                    ),
-                    validator: (val) {
-                      if (val == null || val.trim().isEmpty) {
-                        return 'Role description is required';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Action Buttons (Cancel & Save)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      OutlinedButton(
-                        onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF475569),
-                          side: const BorderSide(color: Color(0xFFCBD5E1)),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                      // Role Description Input
+                      TextFormField(
+                        controller: _roleDescCtrl,
+                        maxLines: 3,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        decoration: _dialogInputDecoration(
+                          RoleManagementConstants.roleDescriptionHeader,
+                          prefixIcon: Icons.description_outlined,
+                          hintText: RoleManagementConstants.hintRoleDescription,
                         ),
-                        child: const Text(
-                          'Cancel',
-                          style: TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w600),
-                        ),
+                        validator: (val) {
+                          if (val == null || val.trim().isEmpty) {
+                            return 'Role description is required';
+                          }
+                          return null;
+                        },
                       ),
-                      const SizedBox(width: 12),
-                      ElevatedButton(
-                        onPressed: _isSubmitting
-                            ? null
-                            : () async {
-                                if (!_formKey.currentState!.validate()) return;
-                                setState(() => _isSubmitting = true);
+                      const SizedBox(height: 18),
 
-                                final success = await widget.parentContext
-                                    .read<RoleManagementCubit>()
-                                    .createRole(
+                      // Action Buttons (Cancel & Save)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          OutlinedButton(
+                            onPressed: _isSubmitting ? null : _dismissKeyboardAndPop,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF3E4453),
+                              side: const BorderSide(color: Color(0xFFC3C8D3)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 11,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: const Text(
+                              'Cancel',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          ElevatedButton(
+                            onPressed: _isSubmitting
+                                ? null
+                                : () async {
+                                    if (!_formKey.currentState!.validate()) return;
+                                    final messenger =
+                                        ScaffoldMessenger.of(widget.parentContext);
+                                    final cubit = widget.parentContext
+                                        .read<RoleManagementCubit>();
+                                    setState(() => _isSubmitting = true);
+
+                                    final success = await cubit.createRole(
                                       name: _roleNameCtrl.text.trim(),
                                       description: _roleDescCtrl.text.trim(),
                                     );
 
-                                if (context.mounted) {
-                                  _dismissKeyboardAndPop();
-                                  ScaffoldMessenger.of(widget.parentContext)
-                                      .showSnackBar(
-                                    SnackBar(
-                                      content: Row(
-                                        children: [
-                                          Icon(
-                                            success
-                                                ? Icons.check_circle_rounded
-                                                : Icons.error_outline_rounded,
-                                            color: Colors.white,
-                                            size: 20,
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Text(
-                                            success
-                                                ? 'Client Role Created Successfully'
-                                                : 'Failed to create role',
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.w600),
-                                          ),
-                                        ],
+                                    if (!mounted) return;
+                                    _dismissKeyboardAndPop();
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Row(
+                                          children: [
+                                            Icon(
+                                              success
+                                                  ? Icons.check_circle_rounded
+                                                  : Icons.error_outline_rounded,
+                                              color: Colors.white,
+                                              size: 20,
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                success
+                                                    ? 'Client Role Created Successfully'
+                                                    : 'Failed to create role',
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        backgroundColor: success
+                                            ? const Color(0xFF10B981)
+                                            : const Color(0xFFEF4444),
+                                        behavior: SnackBarBehavior.floating,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
                                       ),
-                                      backgroundColor: success
-                                          ? const Color(0xFF10B981)
-                                          : const Color(0xFFEF4444),
-                                      behavior: SnackBarBehavior.floating,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(10),
-                                      ),
-                                    ),
-                                  );
-                                }
-                              },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2563EB),
-                          foregroundColor: Colors.white,
-                          elevation: 2,
-                          shadowColor:
-                              const Color(0xFF2563EB).withValues(alpha: 0.3),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 24, vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: _isSubmitting
-                            ? const CustomDualRingLoader(
-                                size: 20,
-                                onDarkBackground: true,
-                              )
-                            : const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.add_rounded, size: 18),
-                                  SizedBox(width: 6),
-                                  Text(
-                                    'Create Role',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
+                                    );
+                                  },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF1090F0),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 11,
                               ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: _isSubmitting
+                                ? const CustomDualRingLoader(
+                                    size: 20,
+                                    onDarkBackground: true,
+                                  )
+                                : const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.add_rounded, size: 18),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        'Create Role',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -695,7 +731,7 @@ class _AnimatedRoleCardState extends State<_AnimatedRoleCard> with SingleTickerP
   late Animation<Offset> _slideAnimation;
 
   static const List<List<Color>> _roleGradients = [
-    [Color(0xFF2563EB), Color(0xFF3B82F6)], // Blue
+    [Color(0xFF1090F0), Color(0xFF3B82F6)], // Blue
     [Color(0xFF7C3AED), Color(0xFF8B5CF6)], // Purple
     [Color(0xFF059669), Color(0xFF10B981)], // Emerald
     [Color(0xFFD97706), Color(0xFFF59E0B)], // Amber
@@ -741,10 +777,10 @@ class _AnimatedRoleCardState extends State<_AnimatedRoleCard> with SingleTickerP
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
+            border: Border.all(color: const Color(0xFFDDE0E7), width: 1),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                color: const Color(0xFF181B24).withValues(alpha: 0.04),
                 blurRadius: 14,
                 offset: const Offset(0, 4),
               ),
@@ -800,7 +836,7 @@ class _AnimatedRoleCardState extends State<_AnimatedRoleCard> with SingleTickerP
                                 style: const TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF0F172A),
+                                  color: Color(0xFF181B24),
                                   letterSpacing: -0.2,
                                 ),
                               ),
@@ -817,9 +853,9 @@ class _AnimatedRoleCardState extends State<_AnimatedRoleCard> with SingleTickerP
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: const Color(0xFFF6F7F9),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFF1F5F9)),
+                        border: Border.all(color: const Color(0xFFECEEF2)),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -827,7 +863,7 @@ class _AnimatedRoleCardState extends State<_AnimatedRoleCard> with SingleTickerP
                           const Icon(
                             Icons.info_outline_rounded,
                             size: 15,
-                            color: Color(0xFF64748B),
+                            color: Color(0xFF6B7385),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -836,7 +872,7 @@ class _AnimatedRoleCardState extends State<_AnimatedRoleCard> with SingleTickerP
                               style: const TextStyle(
                                 fontSize: 12.5,
                                 height: 1.3,
-                                color: Color(0xFF475569),
+                                color: Color(0xFF3E4453),
                                 fontWeight: FontWeight.w400,
                               ),
                             ),

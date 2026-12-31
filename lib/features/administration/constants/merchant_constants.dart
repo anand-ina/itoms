@@ -23,6 +23,8 @@ class MerchantConstants {
   static const String labelMerchant = 'Merchant';
   static const String labelMaxDeviceCount = 'Max Device Count';
   static const String labelAvailableDeviceCount = 'Available Device Count';
+  static const String labelMaxRkiCount = 'Max Rki Count';
+  static const String labelAvailableRkiCount = 'Available Rki Count';
   static const String labelStoreCount = 'Store';
   static const String labelTerminalCount = 'Terminal';
   static const String labelCount = 'Count';
@@ -34,16 +36,44 @@ class MerchantConstants {
   static const String noStoresFound = 'No associated stores found.';
   static const String selectMerchantPrompt = 'Select a merchant to view details.';
 
-  // Add Merchant Dialog Labels
+  // Add / Edit Merchant Dialog Labels
   static const String addMerchantTitle = 'Add New Merchant';
-  static const String labelMerchantNameInput = 'Merchant Name';
-  static const String labelMerchantIdInput = 'Merchant Id';
-  static const String labelMerchantEmailInput = 'Merchant Email';
-  static const String labelMerchantPhoneInput = 'Merchant Phone';
-  static const String labelContactNameInput = 'Contact Name';
-  static const String labelMaxDeviceCountInput = 'Max Device Count';
+  static const String editMerchantTitle = 'Edit Merchant';
+  static const String addMerchantSubtitle = 'Enter merchant details to create a new merchant.';
+  static const String editMerchantSubtitle = 'Update contact details and MFA requirement.';
+  static const String labelMerchantNameInput = 'Merchant Name *';
+  static const String labelMerchantNameReadOnly = 'Merchant Name';
+  static const String labelMerchantIdInput = 'Merchant Id *';
+  static const String labelMerchantIdReadOnly = 'Merchant Id';
+  static const String labelMerchantEmailInput = 'Merchant Email *';
+  static const String labelMerchantPhoneInput = 'Merchant Phone *';
+  static const String labelContactNameInput = 'Contact Name *';
+  static const String labelMfaRequiredInput = 'MFA Required *';
+  static const String labelMaxDeviceCountInput = 'Max Device Count *';
+  static const String labelMaxRkiCountInput = 'Max RKI Count *';
+  static const String hintMerchantName = 'Example: ABC_Store or Reliance Trends';
+  static const String hintMerchantId = 'Enter 15-digit merchant ID';
+  static const String hintMerchantEmail = 'Enter email address';
+  static const String hintMerchantPhone = 'Enter 10-digit phone number';
+  static const String hintContactName = 'Enter contact name';
+  static const String hintSelectMfa = 'Select MFA';
+  static const String hintMaxDeviceCount = 'Enter device limit';
+  static const String hintMaxRkiCount = 'Enter RKI limit';
   static const String btnCancel = 'Cancel';
   static const String btnSubmit = 'Submit';
+  static const String btnConfirm = 'Confirm';
+  static const String btnUpload = 'Upload';
+
+  // Upload & Delete Merchant Dialogs
+  static const String uploadMerchantsTitle = 'Upload Merchants';
+  static const String uploadMerchantsSubtitle = 'Import multiple records from an Excel spreadsheet.';
+  static const String deleteMerchantTitle = 'Delete Merchant!';
+  static const String deleteMerchantMessage = 'Are you sure you want to delete this Merchant?';
+
+  // Update Max RKI Count Dialog
+  static const String updateMaxRkiTitle = 'Update Max RKI Count';
+  static const String labelCurrentMaxRkiCount = 'Current Max RKI Count';
+  static const String labelNewMaxRkiCount = 'New Max RKI Count';
 
   // Stores Tab
   static const String searchStoresPlaceholder = 'Search stores...';
